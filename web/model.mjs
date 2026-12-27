@@ -9,8 +9,7 @@ export function formatDuration(seconds) {
 }
 
 export function updateQueueETA(previous, runtime, jobs, now) {
-  const seconds = runtime?.queue_eta_seconds;
-  if (!runtime?.running || !Number.isFinite(seconds) || seconds <= 0) return null;
+  if (!runtime?.running) return null;
 
   const key = JSON.stringify([
     runtime.current?.job_id,
@@ -18,6 +17,18 @@ export function updateQueueETA(previous, runtime, jobs, now) {
     runtime.current?.encoding_paused,
     jobs.map(job => job.id),
   ]);
+  return updateETA(previous, runtime.queue_eta_seconds, key, now);
+}
+
+export function updateCurrentETA(previous, runtime, now) {
+  if (!runtime?.running || !runtime.current?.job_id) return null;
+  const current = runtime.current;
+  const key = JSON.stringify([current.job_id, current.stage, current.encoding_paused]);
+  return updateETA(previous, current.eta_seconds, key, now);
+}
+
+function updateETA(previous, seconds, key, now) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
   if (previous?.key === key && now - previous.updatedAt < 30_000) return previous;
 
   const minutes = Math.ceil(seconds / 60);

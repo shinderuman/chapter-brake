@@ -13,8 +13,9 @@ import {
   queuePosition,
   runtimeLabel,
   settingsPayload,
+  updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=85fa84a";
+} from "./model.mjs?v=d1cb61e";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -33,12 +34,15 @@ const jobDialogContent = document.querySelector("#job-dialog-content");
 const settingsDialog = document.querySelector("#settings-dialog");
 const settingsForm = document.querySelector("#settings-form");
 const queueCount = document.querySelector("#queue-count");
+const currentETA = document.querySelector("#current-eta");
+const queueETA = document.querySelector("#queue-eta");
 
 let queueSortable = null;
 let queueDragging = false;
 let queueRenderKey = "";
 let jobDialogRenderKey = "";
 let displayedQueueETA = null;
+let displayedCurrentETA = null;
 
 const state = {
   view: "files",
@@ -176,10 +180,14 @@ function render() {
 
 function renderHeader() {
   const label = runtimeLabel(state.runtime);
-  displayedQueueETA = updateQueueETA(displayedQueueETA, state.runtime, normalizeArray(state.queue?.jobs), performance.now());
-  const eta = displayedQueueETA ? ` · 全体ETA 約${displayedQueueETA.text}` : "";
-  const text = `${label}${eta}`;
-  if (globalStatus.textContent !== text) globalStatus.textContent = text;
+  const now = performance.now();
+  displayedQueueETA = updateQueueETA(displayedQueueETA, state.runtime, normalizeArray(state.queue?.jobs), now);
+  displayedCurrentETA = updateCurrentETA(displayedCurrentETA, state.runtime, now);
+  if (globalStatus.textContent !== label) globalStatus.textContent = label;
+  const queueText = displayedQueueETA ? `約${displayedQueueETA.text}` : "—";
+  const currentText = displayedCurrentETA ? `約${displayedCurrentETA.text}` : "—";
+  if (queueETA.textContent !== queueText) queueETA.textContent = queueText;
+  if (currentETA.textContent !== currentText) currentETA.textContent = currentText;
 }
 
 function renderAlert() {
@@ -826,6 +834,7 @@ function connectEvents() {
   const source = new EventSource("./api/events");
   source.addEventListener("open", () => {
     displayedQueueETA = null;
+    displayedCurrentETA = null;
     connectionStatus.textContent = "接続済み";
     connectionStatus.className = "connection online";
   });

@@ -17,6 +17,13 @@ test("updated static assets use the same cache version", () => {
   assert.ok(appSource.includes(`from "./model.mjs?v=${version}"`));
 });
 
+test("current and total ETA are shown beside the queue count", () => {
+  assert.match(indexSource, /class="rail-header"[\s\S]*?id="current-eta"[\s\S]*?id="queue-eta"[\s\S]*?id="queue-count"/);
+  assert.match(appSource, /displayedCurrentETA = updateCurrentETA\(/);
+  assert.match(appSource, /currentETA\.textContent = currentText/);
+  assert.match(appSource, /queueETA\.textContent = queueText/);
+});
+
 test("analysis busy state reports determinate progress", () => {
   assert.match(appSource, /<progress class="busy-progress"[^>]*max="100" value="0">0%<\/progress>/);
   assert.match(appSource, /"入力を解析中…", true/);

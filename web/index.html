@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=85fa84a">
+  <link rel="stylesheet" href="./styles.css?v=d1cb61e">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=85fa84a"></script>
+  <script type="module" src="./app.js?v=d1cb61e"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -38,7 +38,11 @@
             <p class="eyebrow">QUEUE</p>
             <h2>実行キュー</h2>
           </div>
-          <span id="queue-count" class="rail-count">0</span>
+          <div class="rail-metrics">
+            <span class="rail-eta">単体ETA <strong id="current-eta">—</strong></span>
+            <span class="rail-eta">全体ETA <strong id="queue-eta">—</strong></span>
+            <span class="rail-eta">残り <strong id="queue-count" class="rail-count">0</strong></span>
+          </div>
         </div>
         <div id="queue-summary" class="queue-summary"></div>
       </aside>

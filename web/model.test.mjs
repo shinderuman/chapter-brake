@@ -16,6 +16,7 @@ import {
   queuePosition,
   runtimeLabel,
   settingsPayload,
+  updateCurrentETA,
   updateQueueETA,
 } from "./model.mjs";
 
@@ -55,6 +56,18 @@ test("queue ETA immediately follows job, queue, pause and availability changes",
   assert.equal(updateQueueETA(first, { ...runtime, running: false }, jobs, 100), null);
   assert.equal(updateQueueETA(first, { ...runtime, queue_eta_seconds: 0 }, jobs, 100), null);
   assert.equal(updateQueueETA(null, changed, jobs, 100).text, "2分");
+});
+
+test("current job ETA uses the current job estimate independently of the queue", () => {
+  const runtime = { running: true, current: { job_id: "job-1", stage: "handbrake", eta_seconds: 391 }, queue_eta_seconds: 3600 };
+  const first = updateCurrentETA(null, runtime, 1000);
+  assert.equal(first.text, "7分");
+  const changed = { ...runtime, current: { ...runtime.current, eta_seconds: 182 } };
+  assert.equal(updateCurrentETA(first, changed, 30_999), first);
+  assert.equal(updateCurrentETA(first, changed, 31_000).text, "4分");
+  assert.equal(updateCurrentETA(first, { ...changed, current: { ...changed.current, job_id: "job-2" } }, 1001).text, "4分");
+  assert.equal(updateCurrentETA(first, { ...changed, current: { ...changed.current, eta_seconds: 0 } }, 1001), null);
+  assert.equal(updateCurrentETA(first, { ...runtime, running: false }, 1001), null);
 });
 
 test("analysis ID uses random values available on LAN HTTP origins", () => {
