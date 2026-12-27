@@ -376,6 +376,88 @@ func TestQueueControlAndStructuredErrors(t *testing.T) {
 	}
 }
 
+func TestCompletedQueueHistoryAndBulkClear(t *testing.T) {
+	handler, service, controller, input := testHandler(t)
+	store := service.QueueStore.(*queue.Store)
+	jobs := make([]queue.Job, 0, 3)
+	for _, id := range []string{"first", "second", "active"} {
+		job := queue.Job{
+			ID: id, CreatedAt: time.Now(), Input: input,
+			Output: filepath.Join(service.OutputDirectory, id+".mkv"),
+			Preset: "My MKV", Container: queue.ContainerMKV, ChapterStart: 1, ChapterEnd: 1,
+			AudioSelections: []queue.AudioSelection{}, Subtitles: []int{},
+		}
+		if err := os.WriteFile(job.Output, []byte(id), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	if err := store.AppendJobs(jobs...); err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range jobs[:2] {
+		if _, ok, err := store.ClaimHead(); err != nil || !ok {
+			t.Fatalf("ClaimHead() = %t, %v", ok, err)
+		}
+		if err := store.CompleteHead(job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, err := store.ClaimHead(); err != nil || !ok {
+		t.Fatalf("ClaimHead() = %t, %v", ok, err)
+	}
+	controller.snapshot.Running = true
+	controller.snapshot.Current = &control.Current{JobID: jobs[2].ID}
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+
+	response := requestJSON(t, httpServer.URL, http.MethodGet, "/api/queue", nil)
+	assertStatus(t, response, http.StatusOK)
+	var payload struct {
+		Queue queue.Queue `json:"queue"`
+	}
+	decodeResponse(t, response, &payload)
+	if len(payload.Queue.Jobs) != 1 || len(payload.Queue.Completed) != 2 {
+		t.Fatalf("queue = %#v", payload.Queue)
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodGet, "/api/queue/first", nil)
+	assertStatus(t, response, http.StatusOK)
+	var detail struct {
+		Job       queue.Job `json:"job"`
+		Completed bool      `json:"completed"`
+	}
+	decodeResponse(t, response, &detail)
+	if detail.Job.ID != "first" || !detail.Completed {
+		t.Fatalf("completed job detail = %#v", detail)
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodDelete, "/api/queue/first", nil)
+	assertStatus(t, response, http.StatusConflict)
+	_ = response.Body.Close()
+
+	changed := controller.Changes()
+	response = requestJSON(t, httpServer.URL, http.MethodDelete, "/api/queue/completed/all", nil)
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	select {
+	case <-changed:
+	default:
+		t.Fatal("bulk clear did not notify queue observers")
+	}
+	q, err := store.Load()
+	if err != nil || len(q.Completed) != 0 || len(q.Jobs) != 1 || q.Jobs[0].ID != jobs[2].ID {
+		t.Fatalf("queue after clear = %#v, %v", q, err)
+	}
+	for _, job := range jobs {
+		content, err := os.ReadFile(job.Output)
+		if err != nil || string(content) != job.ID {
+			t.Fatalf("output changed for %s: %q, %v", job.ID, content, err)
+		}
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodDelete, "/api/queue/active", nil)
+	assertStatus(t, response, http.StatusConflict)
+	_ = response.Body.Close()
+}
+
 var runnerJobError = runner.JobError{
 	JobID: "job-1", Stage: "handbrake", LogPath: "/logs/job.log", Err: errors.New("failed"),
 }

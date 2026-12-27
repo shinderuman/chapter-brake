@@ -132,6 +132,81 @@ func TestQueueOperations(t *testing.T) {
 	}
 }
 
+func TestCompletedJobsAreRetainedAndClearedSeparately(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.json")
+	first := validJob()
+	second, third, fourth := first, first, first
+	second.ID, third.ID, fourth.ID = "second", "third", "fourth"
+	store := Store{Path: path}
+	if err := store.Save(Queue{Version: Version, Jobs: []Job{first, second, third}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Job{first, second} {
+		head, ok, err := store.ClaimHead()
+		if err != nil || !ok || head.ID != want.ID {
+			t.Fatalf("ClaimHead() = %#v, %t, %v", head, ok, err)
+		}
+		if err := store.CompleteHead(head.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 再起動後も成功した順序と待機ジョブを復元する。
+	reopened := Store{Path: path}
+	q, err := reopened.LoadOrCreate()
+	if err != nil || len(q.Jobs) != 1 || q.Jobs[0].ID != third.ID || len(q.Completed) != 2 || q.Completed[0].ID != first.ID || q.Completed[1].ID != second.ID {
+		t.Fatalf("reopened queue = %#v, %v", q, err)
+	}
+	if err := reopened.AppendJobs(fourth); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.MoveJobTo(fourth.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.MoveJob(third.ID, -1); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.DeleteJob(fourth.ID); err != nil {
+		t.Fatal(err)
+	}
+	q, err = reopened.Load()
+	if err != nil || len(q.Completed) != 2 || len(q.Jobs) != 1 || q.Jobs[0].ID != third.ID {
+		t.Fatalf("queue after pending mutations = %#v, %v", q, err)
+	}
+	if err := reopened.DeleteJob(first.ID); err == nil {
+		t.Fatal("completed job was individually deleted")
+	}
+	if err := reopened.MoveJobTo(first.ID, 0); err == nil {
+		t.Fatal("completed job was moved into the pending queue")
+	}
+	if err := reopened.AppendJobs(first); err == nil {
+		t.Fatal("duplicate completed job ID was accepted")
+	}
+	head, ok, err := reopened.ClaimHead()
+	if err != nil || !ok || head.ID != third.ID {
+		t.Fatalf("ClaimHead() after reopen = %#v, %t, %v", head, ok, err)
+	}
+	if err := reopened.ClearCompleted(); err != nil {
+		t.Fatal(err)
+	}
+	q, err = reopened.Load()
+	if err != nil || len(q.Completed) != 0 || len(q.Jobs) != 1 || q.Jobs[0].ID != third.ID {
+		t.Fatalf("queue after clear = %#v, %v", q, err)
+	}
+	if err := reopened.DeleteJob(third.ID); err == nil {
+		t.Fatal("clearing completions released the active job")
+	}
+	if err := reopened.CompleteHead(third.ID); err != nil {
+		t.Fatal(err)
+	}
+	q, err = reopened.Load()
+	if err != nil || len(q.Jobs) != 0 || len(q.Completed) != 1 || q.Completed[0].ID != third.ID {
+		t.Fatalf("queue after next completion = %#v, %v", q, err)
+	}
+	if _, ok, err := reopened.ClaimHead(); err != nil || ok {
+		t.Fatalf("completed job was claimed: %t, %v", ok, err)
+	}
+}
+
 func TestQueueRemoveJob(t *testing.T) {
 	first := validJob()
 	second := validJob()
@@ -358,6 +433,7 @@ func TestStoreLoadOrCreateAndInvalidFiles(t *testing.T) {
 		{"unknown version", `{"version":2,"jobs":[]}`, "unsupported queue version"},
 		{"missing jobs", `{"version":1}`, "jobs must be a JSON array"},
 		{"invalid job", `{"version":1,"jobs":[{}]}`, "job 1"},
+		{"invalid completed job", `{"version":1,"jobs":[],"completed":[{}]}`, "completed job 1"},
 		{"unknown field", `{"version":1,"jobs":[],"extra":true}`, "unknown field"},
 	}
 	for _, tt := range tests {

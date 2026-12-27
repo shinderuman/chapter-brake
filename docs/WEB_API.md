@@ -175,9 +175,10 @@ removes the in-memory draft.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/queue` | Persistent jobs plus live runtime state |
-| `GET` | `/api/queue/{id}` | Job detail plus live runtime state |
+| `GET` | `/api/queue` | Pending and completed jobs plus live runtime state |
+| `GET` | `/api/queue/{id}` | Job detail, completion state, and live runtime state |
 | `DELETE` | `/api/queue/{id}` | Delete a waiting job |
+| `DELETE` | `/api/queue/completed/all` | Clear all completed jobs |
 | `POST` | `/api/queue/{id}/move` | Move a waiting job by direction or absolute position |
 | `POST` | `/api/queue/start` | Manually start or resume a paused queue |
 | `POST` | `/api/queue/encoding/pause` | Send `SIGSTOP` to active HandBrake group |
@@ -202,6 +203,12 @@ SortableJS sends a zero-based queue position instead:
 ```
 
 Exactly one of `direction` and `position` is accepted.
+
+Successful jobs move from `queue.jobs` to `queue.completed` in completion order.
+The optional `completed` array is also included in SSE snapshots. A queue job
+detail response includes a boolean `completed` field. Bulk clear returns
+HTTP 204 and removes completed records only; pending jobs and output files
+remain intact. Completed records cannot be individually deleted or moved.
 
 Pause after current:
 

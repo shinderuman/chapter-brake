@@ -47,8 +47,9 @@ type Job struct {
 }
 
 type Queue struct {
-	Version int   `json:"version"`
-	Jobs    []Job `json:"jobs"`
+	Version   int   `json:"version"`
+	Jobs      []Job `json:"jobs"`
+	Completed []Job `json:"completed,omitempty"`
 }
 
 func Empty() Queue {
@@ -63,15 +64,20 @@ func (q Queue) Validate() error {
 		return fmt.Errorf("jobs must be a JSON array")
 	}
 
-	ids := make(map[string]struct{}, len(q.Jobs))
-	for i, job := range q.Jobs {
-		if err := job.Validate(); err != nil {
-			return fmt.Errorf("job %d: %w", i+1, err)
+	ids := make(map[string]struct{}, len(q.Jobs)+len(q.Completed))
+	for _, group := range []struct {
+		label string
+		jobs  []Job
+	}{{"job", q.Jobs}, {"completed job", q.Completed}} {
+		for i, job := range group.jobs {
+			if err := job.Validate(); err != nil {
+				return fmt.Errorf("%s %d: %w", group.label, i+1, err)
+			}
+			if _, exists := ids[job.ID]; exists {
+				return fmt.Errorf("%s %d: duplicate id %q", group.label, i+1, job.ID)
+			}
+			ids[job.ID] = struct{}{}
 		}
-		if _, exists := ids[job.ID]; exists {
-			return fmt.Errorf("job %d: duplicate id %q", i+1, job.ID)
-		}
-		ids[job.ID] = struct{}{}
 	}
 	return nil
 }
@@ -173,10 +179,8 @@ func (q Queue) Append(jobs ...Job) (Queue, error) {
 	combined := make([]Job, len(q.Jobs)+len(jobs))
 	copy(combined, q.Jobs)
 	copy(combined[len(q.Jobs):], jobs)
-	next := Queue{
-		Version: q.Version,
-		Jobs:    combined,
-	}
+	next := q
+	next.Jobs = combined
 	if err := next.Validate(); err != nil {
 		return Queue{}, err
 	}
@@ -196,10 +200,25 @@ func (q Queue) RemoveHead() (Queue, error) {
 	}
 	remaining := make([]Job, len(q.Jobs)-1)
 	copy(remaining, q.Jobs[1:])
-	next := Queue{
-		Version: q.Version,
-		Jobs:    remaining,
+	next := q
+	next.Jobs = remaining
+	if err := next.Validate(); err != nil {
+		return Queue{}, err
 	}
+	return next, nil
+}
+
+// CompleteHead は成功した先頭ジョブを完了済み一覧へ移す。
+func (q Queue) CompleteHead() (Queue, error) {
+	head, ok := q.Peek()
+	if !ok {
+		return Queue{}, fmt.Errorf("queue is empty")
+	}
+	next, err := q.RemoveHead()
+	if err != nil {
+		return Queue{}, err
+	}
+	next.Completed = append(append([]Job(nil), q.Completed...), head)
 	if err := next.Validate(); err != nil {
 		return Queue{}, err
 	}
@@ -221,10 +240,8 @@ func (q Queue) RemoveJob(id string) (Queue, error) {
 	remaining := make([]Job, 0, len(q.Jobs)-1)
 	remaining = append(remaining, q.Jobs[:index]...)
 	remaining = append(remaining, q.Jobs[index+1:]...)
-	next := Queue{
-		Version: q.Version,
-		Jobs:    remaining,
-	}
+	next := q
+	next.Jobs = remaining
 	if err := next.Validate(); err != nil {
 		return Queue{}, err
 	}
@@ -251,7 +268,8 @@ func (q Queue) MoveJob(id string, delta int) (Queue, error) {
 	}
 	jobs := append([]Job(nil), q.Jobs...)
 	jobs[index], jobs[destination] = jobs[destination], jobs[index]
-	next := Queue{Version: q.Version, Jobs: jobs}
+	next := q
+	next.Jobs = jobs
 	if err := next.Validate(); err != nil {
 		return Queue{}, err
 	}
@@ -282,7 +300,8 @@ func (q Queue) MoveJobTo(id string, destination int) (Queue, error) {
 	jobs = append(jobs, Job{})
 	copy(jobs[destination+1:], jobs[destination:])
 	jobs[destination] = job
-	next := Queue{Version: q.Version, Jobs: jobs}
+	next := q
+	next.Jobs = jobs
 	if err := next.Validate(); err != nil {
 		return Queue{}, err
 	}

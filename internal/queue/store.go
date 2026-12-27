@@ -104,6 +104,21 @@ func (s *Store) DeleteJob(id string) error {
 	return s.save(next)
 }
 
+func (s *Store) ClearCompleted() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	q, err := s.load()
+	if err != nil {
+		return err
+	}
+	if len(q.Completed) == 0 {
+		return nil
+	}
+	q.Completed = nil
+	return s.save(q)
+}
+
 func (s *Store) MoveJob(id string, delta int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -217,7 +232,7 @@ func (s *Store) CompleteHead(id string) error {
 	if head.ID != id {
 		return fmt.Errorf("queue head changed from %q to %q", id, head.ID)
 	}
-	next, err := q.RemoveHead()
+	next, err := q.CompleteHead()
 	if err != nil {
 		return err
 	}

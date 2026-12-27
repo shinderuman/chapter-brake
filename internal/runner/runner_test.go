@@ -56,7 +56,7 @@ func (s *memoryStore) CompleteHead(id string) error {
 	if s.active != id {
 		return errors.New("job is not active")
 	}
-	next, err := s.q.RemoveHead()
+	next, err := s.q.CompleteHead()
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func TestRunnerMKVSuccessRemovesHeadOnlyAfterPublish(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	if result.Completed != 1 || len(store.q.Jobs) != 0 {
+	if result.Completed != 1 || len(store.q.Jobs) != 0 || len(store.q.Completed) != 1 || store.q.Completed[0].ID != job.ID {
 		t.Fatalf("result = %#v, queue = %#v", result, store.q)
 	}
 	if !executor.headObserved {
@@ -483,7 +483,7 @@ func TestRunnerCancellationKeepsHeadAndDeletesPartial(t *testing.T) {
 	if !errors.As(err, &jobErr) || !jobErr.Canceled {
 		t.Fatalf("Run() error = %T %v", err, err)
 	}
-	if result.Completed != 0 || len(store.q.Jobs) != 1 {
+	if result.Completed != 0 || len(store.q.Jobs) != 1 || len(store.q.Completed) != 0 {
 		t.Fatalf("result = %#v, queue = %#v", result, store.q)
 	}
 	paths, _ := metadata.TemporaryPaths(job)
@@ -680,7 +680,7 @@ func TestRunnerProcessesJobAppendedDuringExecution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	if result.Completed != 2 || len(store.q.Jobs) != 0 {
+	if result.Completed != 2 || len(store.q.Jobs) != 0 || len(store.q.Completed) != 2 || store.q.Completed[0].ID != first.ID || store.q.Completed[1].ID != second.ID {
 		t.Fatalf("result = %#v, queue = %#v", result, store.q)
 	}
 	if !reflect.DeepEqual(completed, []string{first.ID, second.ID}) {

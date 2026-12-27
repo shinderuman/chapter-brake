@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=d1cb61e">
+  <link rel="stylesheet" href="./styles.css?v=009e755">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=d1cb61e"></script>
+  <script type="module" src="./app.js?v=009e755"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -42,8 +42,12 @@
             <span class="rail-eta">単体ETA <strong id="current-eta">—</strong></span>
             <span class="rail-eta">全体ETA <strong id="queue-eta">—</strong></span>
             <span class="rail-eta">残り <strong id="queue-count" class="rail-count">0</strong></span>
+            <span class="rail-eta">完了 <strong id="completed-count" class="rail-count">0</strong></span>
+            <button id="clear-completed" class="button tiny secondary" type="button" data-action="clear-completed" disabled>完了をクリア</button>
           </div>
         </div>
+        <div id="queue-controls" class="rail-controls"></div>
+        <div id="queue-completed" class="queue-summary queue-completed"></div>
         <div id="queue-summary" class="queue-summary"></div>
       </aside>
     </div>

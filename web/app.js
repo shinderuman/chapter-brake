@@ -15,10 +15,12 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=d1cb61e";
+} from "./model.mjs?v=009e755";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
+const completedSummary = document.querySelector("#queue-completed");
+const queueControls = document.querySelector("#queue-controls");
 const connectionStatus = document.querySelector("#connection-status");
 const globalStatus = document.querySelector("#global-status");
 const alertRegion = document.querySelector("#alert-region");
@@ -34,6 +36,8 @@ const jobDialogContent = document.querySelector("#job-dialog-content");
 const settingsDialog = document.querySelector("#settings-dialog");
 const settingsForm = document.querySelector("#settings-form");
 const queueCount = document.querySelector("#queue-count");
+const completedCount = document.querySelector("#completed-count");
+const clearCompleted = document.querySelector("#clear-completed");
 const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
 
@@ -205,9 +209,13 @@ function renderAlert() {
 function renderQueueSummary() {
   if (queueDragging) return;
   const jobs = normalizeArray(state.queue?.jobs);
+  const completed = normalizeArray(state.queue?.completed);
   queueCount.textContent = String(jobs.length);
+  completedCount.textContent = String(completed.length);
+  clearCompleted.disabled = completed.length === 0;
   const runtime = state.runtime;
   const renderKey = JSON.stringify({
+    completed: completed.map(job => job.id),
     jobs: jobs.map(job => ({
       id: job.id,
       output: job.output,
@@ -232,30 +240,17 @@ function renderQueueSummary() {
   queueRenderKey = renderKey;
   queueSortable?.destroy();
   queueSortable = null;
+  completedSummary.innerHTML = completed.map((job, index) => renderQueueRow(job, index, runtime, true)).join("");
   if (jobs.length === 0) {
-    queueSummary.innerHTML = `<div class="queue-summary-empty">キューは空です</div>`;
+    queueControls.replaceChildren();
+    queueSummary.innerHTML = completed.length > 0 ? "" : `<div class="queue-summary-empty">キューは空です</div>`;
     return;
   }
   const queueControl = !runtime?.running
     ? `<button class="button small" data-action="start-queue">${runtime?.queue_paused ? "キューを再開" : "キューを開始"}</button>`
     : `<span class="status-chip ${runtime.current?.encoding_paused ? "paused" : "ready"}">${escapeHTML(runtimeLabel(runtime))}</span>`;
-  queueSummary.innerHTML = `<div class="rail-controls">${queueControl}</div>` + jobs.map((job, index) => {
-    const status = queueJobState(job, state.runtime);
-    const current = state.runtime?.current?.job_id === job.id;
-    const progress = current ? progressPercent(state.runtime.current.progress) : 0;
-    const directControls = current ? currentControls(state.runtime, true) : waitingControls(job, state.runtime, true);
-    return `
-      <article class="queue-mini ${current ? "current not-draggable" : ""}" data-job-id="${escapeHTML(job.id)}">
-        <span class="queue-mini-status">${String(index + 1).padStart(2, "0")} · ${escapeHTML(status)}</span>
-        <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong title="${escapeHTML(outputName(job.output))}">${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
-        <span class="queue-mini-duration" title="参考動画時間">約${formatDuration(job.duration_seconds)}</span>
-        <div class="queue-mini-actions">
-          ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
-          ${directControls}
-        </div>
-      </article>
-    `;
-  }).join("");
+  queueControls.innerHTML = queueControl;
+  queueSummary.innerHTML = jobs.map((job, index) => renderQueueRow(job, completed.length + index, runtime)).join("");
 
   if (typeof window.Sortable !== "function") {
     showToast("キュー並び替えライブラリを読み込めません", true);
@@ -286,6 +281,25 @@ function renderQueueSummary() {
       }
     },
   });
+}
+
+function renderQueueRow(job, index, runtime, completed = false) {
+  const status = completed ? "完了" : queueJobState(job, runtime);
+  const current = !completed && runtime?.current?.job_id === job.id;
+  const rowClass = completed ? "completed not-draggable" : current ? "current not-draggable" : "";
+  const progress = current ? progressPercent(runtime.current.progress) : 0;
+  const directControls = completed ? "" : current ? currentControls(runtime, true) : waitingControls(job, runtime, true);
+  return `
+    <article class="queue-mini ${rowClass}" data-job-id="${escapeHTML(job.id)}">
+      <span class="queue-mini-status">${String(index + 1).padStart(2, "0")} · ${escapeHTML(status)}</span>
+      <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong title="${escapeHTML(outputName(job.output))}">${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
+      <span class="queue-mini-duration" title="参考動画時間">約${formatDuration(job.duration_seconds)}</span>
+      ${completed ? "" : `<div class="queue-mini-actions">
+        ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
+        ${directControls}
+      </div>`}
+    </article>
+  `;
 }
 
 function updateQueueProgress(runtime) {
@@ -683,20 +697,24 @@ async function addToQueue() {
 }
 
 function renderJobDialog() {
-  const job = normalizeArray(state.queue.jobs).find(item => item.id === state.selectedJobID);
+  const completedJob = normalizeArray(state.queue.completed).find(item => item.id === state.selectedJobID);
+  const job = completedJob || normalizeArray(state.queue.jobs).find(item => item.id === state.selectedJobID);
   if (!job) {
     if (jobDialog.open) jobDialog.close();
     jobDialogRenderKey = "";
     return;
   }
   const runtime = state.runtime;
-  const current = runtime?.current?.job_id === job.id;
-  const failed = Boolean(runtime?.failure && runtime?.persistent_state?.job_id === job.id);
+  const completed = Boolean(completedJob);
+  const current = !completed && runtime?.current?.job_id === job.id;
+  const failed = !completed && Boolean(runtime?.failure && runtime?.persistent_state?.job_id === job.id);
+  const status = completed ? "完了" : queueJobState(job, runtime);
   const logPath = current ? runtime.current.log_path : failed ? runtime?.failure?.log_path : "";
   const logText = logPath ? state.logs.get(logPath) || "" : "";
   const renderKey = JSON.stringify({
     id: job.id,
-    status: queueJobState(job, runtime),
+    status,
+    completed,
     current,
     failed,
     logPath,
@@ -706,14 +724,14 @@ function renderJobDialog() {
     deletable: canDeleteJob(job, runtime),
   });
   if (jobDialog.open && renderKey === jobDialogRenderKey) {
-    jobDialogStatus.textContent = `${queueJobState(job, runtime)} · 約${formatDuration(job.duration_seconds)}`;
+    jobDialogStatus.textContent = `${status} · 約${formatDuration(job.duration_seconds)}`;
     const logView = jobDialogContent.querySelector(".log-view");
     if (logView) logView.textContent = logText || "ログ更新を待っています…";
     return;
   }
   jobDialogRenderKey = renderKey;
   jobDialogTitle.textContent = outputName(job.output);
-  jobDialogStatus.textContent = `${queueJobState(job, runtime)} · 約${formatDuration(job.duration_seconds)}`;
+  jobDialogStatus.textContent = `${status} · 約${formatDuration(job.duration_seconds)}`;
   jobDialogContent.innerHTML = `
     <div class="modal-body">
       <div class="form-grid">
@@ -726,7 +744,7 @@ function renderJobDialog() {
         <div class="metric"><span>プリセット</span><strong>${escapeHTML(job.preset)}</strong></div>
       </div>
       <p>入力音声: ${escapeHTML(audioSummary(job))} ／ 字幕: ${job.subtitles.length ? escapeHTML(job.subtitles.join(", ")) : "なし"}</p>
-      ${current ? currentControls(runtime) : waitingControls(job, runtime)}
+      ${completed ? "" : current ? currentControls(runtime) : waitingControls(job, runtime)}
       ${logPath ? `<p class="field-label">ジョブログ: ${escapeHTML(logPath)}</p><pre class="log-view">${escapeHTML(logText || "ログ更新を待っています…")}</pre>` : ""}
     </div>
   `;
@@ -896,6 +914,7 @@ document.addEventListener("click", async event => {
       case "abort-queue": await abortQueue(); break;
       case "move-job": await queueAction(`/queue/${encodeURIComponent(id)}/move`, { method: "POST", body: { direction } }); break;
       case "delete-job": await deleteJob(id); break;
+      case "clear-completed": await queueAction("/queue/completed/all", { method: "DELETE" }); break;
       case "dismiss-alert": await queueAction(`/alerts/${encodeURIComponent(id)}/dismiss`, { method: "POST" }); break;
     }
   } catch {

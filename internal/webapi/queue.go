@@ -41,7 +41,7 @@ func (server *Server) getQueueJob(writer http.ResponseWriter, request *http.Requ
 		server.writeError(writer, http.StatusInternalServerError, "queue_read_failed", "queue-detail", err)
 		return
 	}
-	job, ok := findJob(q, id)
+	job, completed, ok := findJob(q, id)
 	if !ok {
 		server.writeError(writer, http.StatusNotFound, "job_not_found", "queue-detail", errors.New("queue job does not exist"))
 		return
@@ -51,7 +51,7 @@ func (server *Server) getQueueJob(writer http.ResponseWriter, request *http.Requ
 		server.writeError(writer, http.StatusInternalServerError, "status_failed", "queue-detail", err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"job": job, "runtime": snapshot})
+	writeJSON(writer, http.StatusOK, map[string]any{"job": job, "runtime": snapshot, "completed": completed})
 }
 
 func (server *Server) deleteQueueJob(writer http.ResponseWriter, request *http.Request) {
@@ -62,6 +62,15 @@ func (server *Server) deleteQueueJob(writer http.ResponseWriter, request *http.R
 	}
 	if err := server.config.Application.DeleteQueuedJob(id); err != nil {
 		server.writeError(writer, http.StatusConflict, "queue_delete_failed", "queue-delete", err)
+		return
+	}
+	server.config.Controller.QueueChanged()
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (server *Server) clearCompletedJobs(writer http.ResponseWriter, _ *http.Request) {
+	if err := server.config.Application.ClearCompletedJobs(); err != nil {
+		server.writeError(writer, http.StatusConflict, "queue_clear_completed_failed", "queue-clear-completed", err)
 		return
 	}
 	server.config.Controller.QueueChanged()

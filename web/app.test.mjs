@@ -71,6 +71,18 @@ test("waiting queue jobs use a single compact row with detail and direct control
   assert.match(styleSource, /\.queue-mini\.current \.queue-mini-actions\s*\{\s*grid-column:\s*1 \/ -1;/);
 });
 
+test("completed jobs are shown separately from the sortable queue and cleared in bulk", () => {
+  assert.match(indexSource, /id="clear-completed"[^>]*data-action="clear-completed"[^>]*disabled/);
+  assert.match(indexSource, /id="queue-completed"[\s\S]*?id="queue-summary"/);
+  assert.match(appSource, /completedSummary\.innerHTML = completed\.map\(\(job, index\) => renderQueueRow\(job, index, runtime, true\)\)/);
+  assert.match(appSource, /new window\.Sortable\(queueSummary,/);
+  assert.match(appSource, /clearCompleted\.disabled = completed\.length === 0/);
+  assert.match(appSource, /completed \? "完了" : queueJobState/);
+  assert.match(appSource, /completed \? "" : `<div class="queue-mini-actions">/);
+  assert.match(appSource, /case "clear-completed": await queueAction\("\/queue\/completed\/all", \{ method: "DELETE" \}\)/);
+  assert.match(appSource, /const completedJob = normalizeArray\(state\.queue\.completed\)\.find/);
+});
+
 test("job detail uses native dialog form close behavior", () => {
   assert.match(indexSource, /<dialog id="job-dialog"[\s\S]*?<form method="dialog">/);
   assert.match(indexSource, /type="submit" value="close" aria-label="詳細を閉じる"/);

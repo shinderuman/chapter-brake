@@ -33,6 +33,7 @@ type Application interface {
 	AddPreview(app.Preview, bool) error
 	Queue() (queue.Queue, error)
 	DeleteQueuedJob(string) error
+	ClearCompletedJobs() error
 	MoveQueuedJob(string, int) error
 	MoveQueuedJobTo(string, int) error
 	CurrentSettings() config.Settings
@@ -177,6 +178,7 @@ func (server *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/queue", server.getQueue)
 	mux.HandleFunc("GET /api/queue/{id}", server.getQueueJob)
 	mux.HandleFunc("DELETE /api/queue/{id}", server.deleteQueueJob)
+	mux.HandleFunc("DELETE /api/queue/completed/all", server.clearCompletedJobs)
 	mux.HandleFunc("POST /api/queue/{id}/move", server.moveQueueJob)
 	mux.HandleFunc("POST /api/queue/start", server.startQueue)
 	mux.HandleFunc("POST /api/queue/encoding/pause", server.pauseEncoding)
@@ -275,13 +277,18 @@ func recoverPanics(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
-func findJob(q queue.Queue, id string) (queue.Job, bool) {
+func findJob(q queue.Queue, id string) (job queue.Job, completed bool, found bool) {
 	for _, job := range q.Jobs {
 		if job.ID == id {
-			return job, true
+			return job, false, true
 		}
 	}
-	return queue.Job{}, false
+	for _, job := range q.Completed {
+		if job.ID == id {
+			return job, true, true
+		}
+	}
+	return queue.Job{}, false, false
 }
 
 func routeID(request *http.Request) (string, error) {

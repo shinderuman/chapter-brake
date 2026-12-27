@@ -23,6 +23,7 @@ type QueueStore interface {
 	Load() (queue.Queue, error)
 	AppendJobs(...queue.Job) error
 	DeleteJob(string) error
+	ClearCompleted() error
 	MoveJob(string, int) error
 	MoveJobTo(string, int) error
 }
@@ -313,6 +314,13 @@ func (s *Service) DeleteQueuedJob(id string) error {
 		return fmt.Errorf("queue store is nil")
 	}
 	return s.QueueStore.DeleteJob(id)
+}
+
+func (s *Service) ClearCompletedJobs() error {
+	if s.QueueStore == nil {
+		return fmt.Errorf("queue store is nil")
+	}
+	return s.QueueStore.ClearCompleted()
 }
 
 func (s *Service) MoveQueuedJob(id string, delta int) error {
