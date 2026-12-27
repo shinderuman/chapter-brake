@@ -36,15 +36,17 @@ test("folder groups use the explicit order independently of folder names", () =>
 
 test("folder group advances only one folder and carries the actual registered output count", () => {
   const group = { parentDirectory: "/input", base: "A", index: 0, nextIndex: null, folders: [{ Path: "/input/A 上" }, { Path: "/input/A 下" }, { Path: "/input/別名" }] };
-  const first = advanceFolderGroup(group, 1, 3);
+  const first = advanceFolderGroup(group, 1, 3, "22:50");
   assert.equal(first.directory, "/input/A 下");
   assert.equal(first.group.nextIndex, 4);
+  assert.equal(first.group.chapterInterval, "22:50");
   assert.equal(first.group.base, "A");
   assert.equal(group.index, 0);
-  const second = advanceFolderGroup(first.group, 4, 1);
+  const second = advanceFolderGroup(first.group, 4, 1, "23:40");
   assert.equal(second.directory, "/input/別名");
   assert.equal(second.group.nextIndex, 5);
-  assert.deepEqual(advanceFolderGroup(second.group, 5, 2), { group: null, directory: "/input" });
+  assert.equal(second.group.chapterInterval, "23:40");
+  assert.deepEqual(advanceFolderGroup(second.group, 5, 2, "23:40"), { group: null, directory: "/input" });
 });
 
 test("registered directory markers follow pending and retained completed jobs", () => {

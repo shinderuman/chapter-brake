@@ -19,7 +19,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=c6e5688";
+} from "./model.mjs?v=3cfc23b";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -552,7 +552,7 @@ async function startFolderGroup(form) {
     showToast("有効な出力ベース名を入力してください", true);
     return;
   }
-  const group = { ...state.groupSetup, base, index: 0, nextIndex: null };
+  const group = { ...state.groupSetup, base, index: 0, nextIndex: null, chapterInterval: null };
   await perform(async () => {
     await loadFiles(group.folders[0].Path);
     state.group = group;
@@ -585,6 +585,19 @@ async function analyzeFile(path) {
       updateBusyProgress(1);
     } finally {
       stopProgress();
+    }
+    const interval = state.group?.chapterInterval;
+    if (interval && interval !== state.draft.chapter_interval) {
+      state.draft = await api(`/drafts/${state.draft.id}/chapters`, {
+        method: "PUT",
+        body: {
+          interval,
+          selected_chapters: state.draft.selected_chapters,
+          excluded_chapters: state.draft.excluded_chapters,
+          exclude_final: state.draft.exclude_final,
+          approximate: true,
+        },
+      });
     }
     const payload = await api("/presets");
     state.presets = normalizeArray(payload.presets);
@@ -682,7 +695,11 @@ function renderChapters() {
     <form id="chapters-form">
       <div class="panel">
         <div class="form-grid">
-          <div class="field"><label for="chapter-interval">区切り時間（分:秒）</label><input id="chapter-interval" name="interval" type="text" value="${escapeHTML(state.draft.chapter_interval)}" pattern="[0-9]+:[0-5][0-9]" required></div>
+          <div class="field"><label for="chapter-interval">区切り時間（分:秒）</label><input id="chapter-interval" name="interval" type="text" value="${escapeHTML(state.draft.chapter_interval)}" pattern="[0-9]+:[0-5][0-9]" required>
+            <div class="chapter-interval-presets" aria-label="区切り時間のプリセット">
+              ${["23:40", "22:50"].map(interval => `<button class="button tiny secondary" type="button" data-action="chapter-interval-preset" data-value="${interval}" aria-pressed="${state.draft.chapter_interval === interval}">${interval}</button>`).join("")}
+            </div>
+          </div>
           <div class="field"><span class="field-label">動画全体</span><div class="status-chip ready">${formatDuration(state.draft.duration_seconds)}</div></div>
         </div>
         <div class="button-row">
@@ -908,7 +925,7 @@ async function addToQueue() {
     });
     let directory = state.lastInputDirectory;
     if (activeGroup) {
-      const next = advanceFolderGroup(activeGroup, draft.start_index, result.added);
+      const next = advanceFolderGroup(activeGroup, draft.start_index, result.added, draft.chapter_interval);
       state.group = next.group;
       directory = next.directory;
     }
@@ -1178,6 +1195,12 @@ document.addEventListener("click", async event => {
       case "back-chapters": state.view = "chapters"; render(); break;
       case "back-audio": state.view = "audio"; render(); break;
       case "back-subtitles": state.view = "subtitles"; render(); break;
+      case "chapter-interval-preset": {
+        const form = document.querySelector("#chapters-form");
+        form.elements.interval.value = value;
+        await updateChapters(form, true);
+        break;
+      }
       case "approximate-chapters": await updateChapters(document.querySelector("#chapters-form"), true); break;
       case "clear-chapters":
         document.querySelectorAll('input[name="chapter"]').forEach(input => { input.checked = false; });
@@ -1206,7 +1229,10 @@ document.addEventListener("submit", async event => {
   event.preventDefault();
   try {
     if (event.target.id === "naming-form") await submitNaming(event.target);
-    if (event.target.id === "chapters-form") await updateChapters(event.target, false, true);
+    if (event.target.id === "chapters-form") {
+      const changedInterval = event.target.elements.interval.value !== state.draft.chapter_interval;
+      await updateChapters(event.target, changedInterval, true);
+    }
     if (event.target.id === "audio-form") await submitAudio(event.target);
     if (event.target.id === "subtitles-form") await submitSubtitles(event.target);
     if (event.target.id === "settings-form") await saveSettings(event.target);

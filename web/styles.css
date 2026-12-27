@@ -353,6 +353,8 @@ button.list-card:hover { border-color: var(--line-strong); background: var(--pan
 
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .field { display: grid; gap: 8px; }
+.chapter-interval-presets { display: flex; gap: 8px; }
+.chapter-interval-presets button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .field.full { grid-column: 1 / -1; }
 .field label, .field-label { color: var(--muted); font-size: 12px; font-weight: 650; }
 

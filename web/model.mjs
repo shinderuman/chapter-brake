@@ -132,11 +132,11 @@ export function moveFolderInOrder(folders, from, to) {
   return reordered;
 }
 
-export function advanceFolderGroup(group, startIndex, addedCount) {
+export function advanceFolderGroup(group, startIndex, addedCount, chapterInterval) {
   const index = group.index + 1;
   if (index >= group.folders.length) return { group: null, directory: group.parentDirectory };
   return {
-    group: { ...group, index, nextIndex: startIndex + addedCount },
+    group: { ...group, index, nextIndex: startIndex + addedCount, chapterInterval },
     directory: group.folders[index].Path,
   };
 }

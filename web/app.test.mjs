@@ -68,7 +68,7 @@ test("group naming is initialized before preset calculation and advances after s
   assert.match(choosePreset, /state\.group\?\.nextIndex > state\.draft\.start_index/);
   assert.match(appSource, /name="base"[\s\S]*?state\.group \? "readonly"/);
   assert.match(appSource, /name="start_index"[\s\S]*?state\.group\?\.index > 0 \? "readonly"/);
-  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?advanceFolderGroup\(activeGroup, draft\.start_index, result\.added\)/);
+  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?advanceFolderGroup\(activeGroup, draft\.start_index, result\.added, draft\.chapter_interval\)/);
   assert.match(appSource, /state\.group = next\.group;\s*directory = next\.directory/);
 });
 
@@ -93,6 +93,14 @@ test("chapter row clicks toggle exclusion independently of the start selection",
   assert.match(appSource, /exclusion.checked = !exclusion.checked/);
   assert.match(appSource, /excluded_chapters: selectedChapterExclusions\(form\)/);
   assert.match(appSource, /classList.toggle\("excluded-chapter"/);
+});
+
+test("chapter interval presets reselect starts and successful groups inherit the chosen interval", () => {
+  assert.match(appSource, /\["23:40", "22:50"\]/);
+  assert.match(appSource, /case "chapter-interval-preset":[\s\S]*?form.elements.interval.value = value;[\s\S]*?updateChapters\(form, true\)/);
+  const analyze = appSource.slice(appSource.indexOf("async function analyzeFile"), appSource.indexOf("function renderPresets"));
+  assert.match(analyze, /state.group\?\.chapterInterval[\s\S]*?\/chapters`[\s\S]*?approximate: true/);
+  assert.match(appSource, /changedInterval = event.target.elements.interval.value !== state.draft.chapter_interval/);
 });
 
 test("every audio track offers high, standard, and unselected states", () => {
