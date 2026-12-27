@@ -33,6 +33,10 @@ test("the queue overview stays visible when the queue rail scrolls", () => {
   assert.match(styleSource, /\.rail-overview\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*background:\s*var\(--panel\)/);
 });
 
+test("scrolling at the queue rail boundary does not scroll the folder pane", () => {
+  assert.match(styleSource, /\.queue-rail\s*\{[^}]*overflow:\s*auto;[^}]*overscroll-behavior-y:\s*contain/);
+});
+
 test("the two progress bars and percentages update with the queue header", () => {
   assert.match(appSource, /const progress = queueProgress\(state.queue, state.runtime\)/);
   assert.match(appSource, /updateRailProgress\(currentProgress, currentProgressBar, progress.current\)/);

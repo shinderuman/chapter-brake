@@ -150,6 +150,7 @@ select:focus-visible {
   top: 76px;
   height: calc(100vh - 76px);
   overflow: auto;
+  overscroll-behavior-y: contain;
   padding: 0 12px 20px;
   border-left: 1px solid var(--line);
   background: rgb(17 20 24 / 82%);
