@@ -110,6 +110,23 @@ export function outputName(path) {
   return path.split("/").filter(Boolean).at(-1) ?? path;
 }
 
+export function moveFolderInOrder(folders, from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= folders.length || to < 0 || to >= folders.length || from === to) return folders;
+  const reordered = [...folders];
+  const [folder] = reordered.splice(from, 1);
+  reordered.splice(to, 0, folder);
+  return reordered;
+}
+
+export function advanceFolderGroup(group, startIndex, addedCount) {
+  const index = group.index + 1;
+  if (index >= group.folders.length) return { group: null, directory: group.parentDirectory };
+  return {
+    group: { ...group, index, nextIndex: startIndex + addedCount },
+    directory: group.folders[index].Path,
+  };
+}
+
 export function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
 }

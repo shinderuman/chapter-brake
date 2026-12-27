@@ -52,6 +52,26 @@ test("file navigation remembers a directory's selected path and scroll position"
   assert.match(appSource, /"キューへ追加中…"\);\s*render\(\);\s*restoreFileScroll\(\)/);
 });
 
+test("multiple folder selections open an explicit order and title setup before starting the workflow", () => {
+  assert.match(appSource, /if \(folders\.length === 1\) \{\s*await openFiles\(folders\[0\]\.Path\)/);
+  assert.match(appSource, /state\.groupSetup = \{ parentDirectory: state\.files\.directory, folders, base: "" \}/);
+  assert.match(appSource, /state\.view = "group-order"/);
+  assert.match(appSource, /id="group-order-form"[\s\S]*?id="group-base"[\s\S]*?id="group-folder-list"/);
+  assert.match(appSource, /state\.groupSetup\.folders = moveFolderInOrder\(/);
+  assert.match(appSource, /await loadFiles\(group\.folders\[0\]\.Path\)/);
+  assert.match(appSource, /state\.group = group/);
+});
+
+test("group naming is initialized before preset calculation and advances after successful queue addition", () => {
+  const choosePreset = appSource.slice(appSource.indexOf("async function choosePreset"), appSource.indexOf("function renderNaming"));
+  assert.match(choosePreset, /\/naming`[\s\S]*?base: state\.group\.base[\s\S]*?\/preset`/);
+  assert.match(choosePreset, /state\.group\?\.nextIndex > state\.draft\.start_index/);
+  assert.match(appSource, /name="base"[\s\S]*?state\.group \? "readonly"/);
+  assert.match(appSource, /name="start_index"[\s\S]*?state\.group\?\.index > 0 \? "readonly"/);
+  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?advanceFolderGroup\(activeGroup, draft\.start_index, result\.added\)/);
+  assert.match(appSource, /state\.group = next\.group;\s*directory = next\.directory/);
+});
+
 test("chapter checkbox changes refresh output totals immediately", () => {
   assert.match(appSource, /function refreshChapterOutputDurations\(form\)/);
   assert.match(appSource, /chapterOutputDurations\(/);

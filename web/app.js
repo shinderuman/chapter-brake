@@ -1,4 +1,5 @@
 import {
+  advanceFolderGroup,
   apiErrorMessage,
   audioSummary,
   canDeleteJob,
@@ -6,6 +7,7 @@ import {
   createAnalysisID,
   fileSize,
   formatDuration,
+  moveFolderInOrder,
   normalizeArray,
   outputName,
   progressPercent,
@@ -15,7 +17,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=009e755";
+} from "./model.mjs?v=dcd1d4a";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -42,6 +44,7 @@ const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
 
 let queueSortable = null;
+let groupSortable = null;
 let queueDragging = false;
 let queueRenderKey = "";
 let jobDialogRenderKey = "";
@@ -62,6 +65,9 @@ const state = {
   busy: false,
   lastInputDirectory: null,
   fileScrollPositions: new Map(),
+  selectedFolderPaths: [],
+  groupSetup: null,
+  group: null,
 };
 
 class APIError extends Error {
@@ -167,11 +173,14 @@ async function perform(action, busyMessage, showProgress = false) {
 }
 
 function render() {
+  groupSortable?.destroy();
+  groupSortable = null;
   renderHeader();
   renderAlert();
   renderQueueSummary();
   switch (state.view) {
     case "files": renderFiles(); break;
+    case "group-order": renderGroupOrder(); break;
     case "presets": renderPresets(); break;
     case "naming": renderNaming(); break;
     case "chapters": renderChapters(); break;
@@ -333,10 +342,18 @@ const workflowViews = ["files", "presets", "naming", "chapters", "audio", "subti
 
 function decorateWorkflow() {
   if (!main.firstElementChild || main.firstElementChild.classList.contains("flow-layout")) return;
-  const current = workflowViews.indexOf(state.view);
+  const current = state.view === "group-order" ? 0 : workflowViews.indexOf(state.view);
   const content = document.createElement("div");
   content.className = "flow-content";
   while (main.firstChild) content.append(main.firstChild);
+  if (state.group) {
+    const group = state.group;
+    const startIndex = state.draft?.preset ? state.draft.start_index : group.nextIndex;
+    const banner = document.createElement("div");
+    banner.className = "group-progress";
+    banner.innerHTML = `<div><strong>連続登録 ${group.index + 1} / ${group.folders.length}</strong><span>${escapeHTML(group.base)} · ${escapeHTML(group.folders[group.index].Name)}</span>${startIndex !== null ? `<span>開始番号 ${startIndex}</span>` : ""}</div><button class="button tiny secondary" data-action="end-group">連続登録を終了</button>`;
+    content.prepend(banner);
+  }
   const rail = document.createElement("nav");
   rail.className = "flow-steps";
   rail.setAttribute("aria-label", "ジョブ追加手順");
@@ -352,6 +369,10 @@ function decorateWorkflow() {
 }
 
 async function goToWorkflowStep(index) {
+  if (state.view === "group-order" && index === 0) {
+    cancelGroupSetup();
+    return;
+  }
   const current = workflowViews.indexOf(state.view);
   if (!Number.isInteger(index) || index < 0 || index > current) return;
   if (index === 0) {
@@ -388,30 +409,133 @@ function restoreFileScroll() {
 
 async function openFiles(directory) {
   rememberFileScroll(directory);
-  await perform(async () => {
-    const suffix = directory ? `?directory=${encodeURIComponent(directory)}` : "";
-    state.files = await api(`/files${suffix}`);
-    state.lastInputDirectory = state.files.directory;
-    state.view = "files";
-  }, "入力ファイルを読み込み中…");
+  await perform(() => loadFiles(directory), "入力ファイルを読み込み中…");
   render();
   restoreFileScroll();
 }
 
+async function loadFiles(directory) {
+  const suffix = directory ? `?directory=${encodeURIComponent(directory)}` : "";
+  state.files = await api(`/files${suffix}`);
+  state.lastInputDirectory = state.files.directory;
+  state.selectedFolderPaths = [];
+  state.view = "files";
+}
+
 function renderFiles() {
   const entries = normalizeArray(state.files?.entries);
+  const canSelectFolders = !state.group && entries.some(entry => entry.IsDir && entry.Name !== "../");
   main.innerHTML = `
     ${pageHeader("STEP 01", "入力MKVを選択", "フォルダを開き、解析するMKVファイルを選んでください。")}
     <div class="path-bar">${escapeHTML(state.files?.directory || "")}</div>
+    ${canSelectFolders ? `<div class="folder-selection-bar"><span>連続登録するフォルダを選択</span><button id="folder-selection-next" class="button small secondary" data-action="selected-folders" disabled>フォルダを選択</button></div>` : ""}
     <div class="file-list">
-      ${entries.map(entry => `
-        <button class="list-card" data-action="${entry.IsDir ? "open-directory" : "analyze-file"}" data-path="${escapeHTML(entry.Path)}">
-          <span><strong>${escapeHTML(entry.Name)}</strong><small>${entry.IsDir ? "フォルダ" : "MKVファイル"}</small></span>
-          <span class="meta ${entry.IsDir ? "" : "file-size"}">${entry.IsDir ? "開く →" : fileSize(entry.Size)}</span>
-        </button>
-      `).join("") || `<div class="notice">このフォルダにMKVファイルはありません。</div>`}
+      ${entries.map(entry => renderFileEntry(entry, canSelectFolders)).join("") || (state.files?.unavailable ? `<div class="notice error">入力フォルダを読み込めませんでした。<button class="button small secondary" data-action="retry-files">再読み込み</button></div>` : `<div class="notice">このフォルダにMKVファイルはありません。</div>`)}
     </div>
   `;
+  updateFolderSelectionControl();
+}
+
+function renderFileEntry(entry, canSelectFolders) {
+  const groupRoot = state.group?.folders[state.group.index].Path;
+  const atGroupRoot = groupRoot === state.files?.directory && entry.Name === "../";
+  const button = `<button class="list-card" data-action="${entry.IsDir ? "open-directory" : "analyze-file"}" data-path="${escapeHTML(entry.Path)}" ${atGroupRoot ? 'disabled title="連続登録を終了すると親フォルダへ戻れます"' : ""}>
+    <span><strong>${escapeHTML(entry.Name)}</strong><small>${entry.IsDir ? "フォルダ" : "MKVファイル"}</small></span>
+    <span class="meta ${entry.IsDir ? "" : "file-size"}">${entry.IsDir ? "開く →" : fileSize(entry.Size)}</span>
+  </button>`;
+  if (!canSelectFolders || !entry.IsDir || entry.Name === "../") return button;
+  return `<div class="folder-select-row"><input type="checkbox" name="group-folder" value="${escapeHTML(entry.Path)}" aria-label="${escapeHTML(entry.Name)}を連続登録に選択" ${state.selectedFolderPaths.includes(entry.Path) ? "checked" : ""}>${button}</div>`;
+}
+
+function updateFolderSelectionControl() {
+  const button = main.querySelector("#folder-selection-next");
+  if (!button) return;
+  const count = state.selectedFolderPaths.length;
+  button.disabled = count === 0;
+  button.textContent = count === 0 ? "フォルダを選択" : count === 1 ? "選択したフォルダを開く" : `作業順を設定（${count}件）`;
+}
+
+async function openSelectedFolders() {
+  const folders = state.selectedFolderPaths.map(path => state.files.entries.find(entry => entry.Path === path && entry.IsDir && entry.Name !== "../")).filter(Boolean);
+  if (folders.length === 1) {
+    await openFiles(folders[0].Path);
+    return;
+  }
+  if (folders.length < 2) return;
+  rememberFileScroll(folders.at(-1).Path);
+  state.groupSetup = { parentDirectory: state.files.directory, folders, base: "" };
+  state.view = "group-order";
+  render();
+  window.scrollTo(0, 0);
+}
+
+function renderGroupOrder() {
+  const setup = state.groupSetup;
+  main.innerHTML = `
+    ${pageHeader("連続登録", "作業順と共通タイトルを決める", "フォルダを処理する順に並べ、全フォルダで使う出力ベース名を入力してください。")}
+    <form id="group-order-form" class="panel">
+      <div class="field group-base-field"><label for="group-base">共通の出力ベース名</label><input id="group-base" name="base" type="text" value="${escapeHTML(setup.base)}" required autocomplete="off"></div>
+      <div id="group-folder-list" class="choice-list" aria-label="フォルダの作業順">
+        ${setup.folders.map((folder, index) => `<div class="list-card group-folder">
+          <button type="button" class="drag-handle" aria-label="作業順をドラッグして変更">↕</button>
+          <span class="group-folder-name"><strong>${index + 1}. ${escapeHTML(folder.Name)}</strong><small>${escapeHTML(folder.Path)}</small></span>
+          <div class="button-group"><button type="button" class="button tiny secondary" data-action="group-move" data-index="${index}" data-direction="up" aria-label="${escapeHTML(folder.Name)}を上へ" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="button tiny secondary" data-action="group-move" data-index="${index}" data-direction="down" aria-label="${escapeHTML(folder.Name)}を下へ" ${index === setup.folders.length - 1 ? "disabled" : ""}>↓</button></div>
+        </div>`).join("")}
+      </div>
+      <div class="button-row split"><button type="button" class="button ghost" data-action="cancel-group-setup">フォルダ選択へ戻る</button><button type="submit" class="button">連続登録を開始</button></div>
+    </form>
+  `;
+  if (typeof window.Sortable === "function") {
+    groupSortable = new window.Sortable(main.querySelector("#group-folder-list"), {
+      handle: ".drag-handle",
+      draggable: ".group-folder",
+      animation: 180,
+      onEnd: event => {
+        const { oldIndex, newIndex } = event;
+        queueMicrotask(() => reorderGroupFolders(oldIndex, newIndex));
+      },
+    });
+  }
+}
+
+function reorderGroupFolders(from, to) {
+  state.groupSetup.folders = moveFolderInOrder(state.groupSetup.folders, from, to);
+  render();
+}
+
+function cancelGroupSetup() {
+  state.groupSetup = null;
+  state.view = "files";
+  render();
+  restoreFileScroll();
+}
+
+async function startFolderGroup(form) {
+  const base = new FormData(form).get("base");
+  if (!base.trim() || base === "." || base === ".." || base.includes("/")) {
+    showToast("有効な出力ベース名を入力してください", true);
+    return;
+  }
+  const group = { ...state.groupSetup, base, index: 0, nextIndex: null };
+  await perform(async () => {
+    await loadFiles(group.folders[0].Path);
+    state.group = group;
+    state.groupSetup = null;
+  }, "最初のフォルダを読み込み中…");
+  render();
+  restoreFileScroll();
+}
+
+async function endFolderGroup() {
+  const parentDirectory = state.group.parentDirectory;
+  rememberFileScroll(parentDirectory);
+  await perform(async () => {
+    await loadFiles(parentDirectory);
+    state.group = null;
+    state.draft = null;
+  }, "フォルダ選択へ戻っています…");
+  render();
+  restoreFileScroll();
 }
 
 async function analyzeFile(path) {
@@ -463,9 +587,20 @@ async function loadPresetSource(source) {
 
 async function choosePreset(name, source) {
   await perform(async () => {
+    if (state.group) {
+      // 共通ベース名を設定してから既存APIの開始番号計算を使う。
+      state.draft = await api(`/drafts/${state.draft.id}/naming`, {
+        method: "PUT", body: { base: state.group.base, start_index: state.group.nextIndex ?? 1 },
+      });
+    }
     state.draft = await api(`/drafts/${state.draft.id}/preset`, {
       method: "PUT", body: { name, source },
     });
+    if (state.group?.nextIndex > state.draft.start_index) {
+      state.draft = await api(`/drafts/${state.draft.id}/naming`, {
+        method: "PUT", body: { base: state.group.base, start_index: state.group.nextIndex },
+      });
+    }
     state.view = "naming";
   }, "プリセットを確認中…");
   render();
@@ -477,8 +612,8 @@ function renderNaming() {
     ${pageHeader("STEP 03", "出力名を決める", "入力したタイトルのフォルダを実行時に作成し、連番で保存します。")}
     <form id="naming-form" class="panel">
       <div class="form-grid">
-        <div class="field full"><label for="base-name">出力ベース名</label><input id="base-name" name="base" type="text" value="${escapeHTML(state.draft.base)}" required autocomplete="off"></div>
-        <div class="field"><label for="start-index">開始番号</label><input id="start-index" name="start_index" type="number" value="${state.draft.start_index}" min="1" required></div>
+        <div class="field full"><label for="base-name">出力ベース名</label><input id="base-name" name="base" type="text" value="${escapeHTML(state.draft.base)}" required autocomplete="off" ${state.group ? "readonly" : ""}></div>
+        <div class="field"><label for="start-index">開始番号</label><input id="start-index" name="start_index" type="number" value="${state.draft.start_index}" min="1" required ${state.group?.index > 0 ? "readonly" : ""}></div>
         <div class="field"><span class="field-label">形式</span><div class="status-chip ready">${escapeHTML(state.draft.preset?.container?.toUpperCase())}</div></div>
       </div>
       <div class="notice">出力例: ${escapeHTML(outputRoot)}</div>
@@ -696,27 +831,36 @@ function renderPreview() {
     ` : ""}
     <div class="button-row split">
       <button class="button ghost" data-action="${state.draft.preset.container === "mp4" ? "back-audio" : "back-subtitles"}">設定へ戻る</button>
-      <button class="button" data-action="add-queue">キューへ追加</button>
+      <button class="button" data-action="add-queue">${state.group ? state.group.index + 1 < state.group.folders.length ? "キューへ追加して次のフォルダへ" : "キューへ追加して連続登録を完了" : "キューへ追加"}</button>
     </div>
   `;
 }
 
 async function addToQueue() {
   const overwriteApproved = document.querySelector("#overwrite-approved")?.checked ?? false;
+  const activeGroup = state.group;
+  const draft = state.draft;
   await perform(async () => {
-    await api(`/drafts/${state.draft.id}/queue`, {
+    const result = await api(`/drafts/${draft.id}/queue`, {
       method: "POST", body: { overwrite_approved: overwriteApproved },
     });
+    let directory = state.lastInputDirectory;
+    if (activeGroup) {
+      const next = advanceFolderGroup(activeGroup, draft.start_index, result.added);
+      state.group = next.group;
+      directory = next.directory;
+    }
     state.draft = null;
-    await refreshQueue();
-    const suffix = state.lastInputDirectory ? `?directory=${encodeURIComponent(state.lastInputDirectory)}` : "";
-    state.files = await api(`/files${suffix}`);
-    state.lastInputDirectory = state.files.directory;
+    state.queue = result.queue;
+    state.lastInputDirectory = directory;
+    state.files = { directory, entries: [], unavailable: true };
     state.view = "files";
+    await loadFiles(directory);
+    await refreshQueue();
   }, "キューへ追加中…");
   render();
   restoreFileScroll();
-  showToast("キューへ追加しました。続けて登録できます");
+  showToast(activeGroup && !state.group ? "連続登録が完了しました" : "キューへ追加しました。続けて登録できます");
 }
 
 function renderJobDialog() {
@@ -909,11 +1053,27 @@ document.addEventListener("click", async event => {
     switch (action) {
       case "reload": location.reload(); break;
       case "close-confirm": confirmDialog.close(value); break;
-      case "new-job": state.draft = null; await openFiles(state.lastInputDirectory); break;
+      case "new-job":
+        if (state.groupSetup) {
+          cancelGroupSetup();
+          break;
+        }
+        state.draft = null;
+        await openFiles(state.lastInputDirectory);
+        break;
       case "go-workflow-step": await goToWorkflowStep(Number(target.dataset.step)); break;
       case "open-settings": await openSettings(); break;
       case "close-settings": settingsDialog.close(); break;
       case "open-directory": await openFiles(path); break;
+      case "retry-files": await openFiles(state.lastInputDirectory); break;
+      case "selected-folders": await openSelectedFolders(); break;
+      case "group-move": {
+        const from = Number(target.dataset.index);
+        reorderGroupFolders(from, from + (direction === "up" ? -1 : 1));
+        break;
+      }
+      case "cancel-group-setup": cancelGroupSetup(); break;
+      case "end-group": await endFolderGroup(); break;
       case "analyze-file": await analyzeFile(path); break;
       case "back-files": await openFiles(state.lastInputDirectory); break;
       case "standard-presets": await loadPresetSource("standard"); break;
@@ -946,7 +1106,7 @@ document.addEventListener("click", async event => {
 });
 
 document.addEventListener("submit", async event => {
-  if (!["naming-form", "chapters-form", "audio-form", "subtitles-form", "settings-form"].includes(event.target.id)) return;
+  if (!["naming-form", "chapters-form", "audio-form", "subtitles-form", "settings-form", "group-order-form"].includes(event.target.id)) return;
   event.preventDefault();
   try {
     if (event.target.id === "naming-form") await submitNaming(event.target);
@@ -954,6 +1114,7 @@ document.addEventListener("submit", async event => {
     if (event.target.id === "audio-form") await submitAudio(event.target);
     if (event.target.id === "subtitles-form") await submitSubtitles(event.target);
     if (event.target.id === "settings-form") await saveSettings(event.target);
+    if (event.target.id === "group-order-form") await startFolderGroup(event.target);
   } catch {
     render();
   }
@@ -968,6 +1129,12 @@ document.addEventListener("keydown", event => {
 });
 
 document.addEventListener("change", event => {
+  if (event.target.matches('input[name="group-folder"]')) {
+    const path = event.target.value;
+    if (event.target.checked && !state.selectedFolderPaths.includes(path)) state.selectedFolderPaths.push(path);
+    if (!event.target.checked) state.selectedFolderPaths = state.selectedFolderPaths.filter(item => item !== path);
+    updateFolderSelectionControl();
+  }
   if (event.target.id === "no-subtitles" && event.target.checked) {
     document.querySelectorAll('#subtitles-form input[name="track"]').forEach(input => { input.checked = false; });
   }
@@ -984,6 +1151,10 @@ document.addEventListener("change", event => {
   if (event.target.matches('#chapters-form input[name="exclude_final"]')) {
     refreshChapterOutputDurations(event.target.form);
   }
+});
+
+document.addEventListener("input", event => {
+  if (event.target.id === "group-base" && state.groupSetup) state.groupSetup.base = event.target.value;
 });
 
 async function initialize() {

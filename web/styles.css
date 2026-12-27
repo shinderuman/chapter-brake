@@ -295,6 +295,20 @@ select:focus-visible {
 .choice-list,
 .queue-list { display: grid; gap: 9px; }
 
+.folder-selection-bar { position: sticky; top: 76px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 0; background: var(--bg); color: var(--muted); font-size: 12px; }
+.folder-select-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.folder-select-row input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+.folder-select-row .list-card { min-width: 0; }
+.group-base-field { margin-bottom: 20px; }
+.group-folder { gap: 12px; }
+.group-folder-name { flex: 1; min-width: 0; }
+.group-folder-name small { overflow-wrap: anywhere; }
+.group-folder .button-group { flex: none; }
+.group-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.group-progress > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; font-size: 12px; }
+.group-progress span { color: var(--muted); overflow-wrap: anywhere; }
+.group-progress button { flex: none; }
+
 .list-card {
   display: flex;
   width: 100%;

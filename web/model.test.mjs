@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  advanceFolderGroup,
   apiErrorMessage,
   audioSummary,
   canDeleteJob,
@@ -9,6 +10,7 @@ import {
   createAnalysisID,
   fileSize,
   formatDuration,
+  moveFolderInOrder,
   normalizeArray,
   outputName,
   progressPercent,
@@ -19,6 +21,28 @@ import {
   updateCurrentETA,
   updateQueueETA,
 } from "./model.mjs";
+
+test("folder groups use the explicit order independently of folder names", () => {
+  const folders = [{ Path: "/input/A 下" }, { Path: "/input/A 上" }, { Path: "/input/別名" }];
+  const reordered = moveFolderInOrder(folders, 1, 0);
+  assert.deepEqual(reordered.map(folder => folder.Path), ["/input/A 上", "/input/A 下", "/input/別名"]);
+  assert.equal(folders[0].Path, "/input/A 下");
+  assert.equal(moveFolderInOrder(reordered, 0, -1), reordered);
+  assert.equal(moveFolderInOrder(reordered, 1, 1), reordered);
+});
+
+test("folder group advances only one folder and carries the actual registered output count", () => {
+  const group = { parentDirectory: "/input", base: "A", index: 0, nextIndex: null, folders: [{ Path: "/input/A 上" }, { Path: "/input/A 下" }, { Path: "/input/別名" }] };
+  const first = advanceFolderGroup(group, 1, 3);
+  assert.equal(first.directory, "/input/A 下");
+  assert.equal(first.group.nextIndex, 4);
+  assert.equal(first.group.base, "A");
+  assert.equal(group.index, 0);
+  const second = advanceFolderGroup(first.group, 4, 1);
+  assert.equal(second.directory, "/input/別名");
+  assert.equal(second.group.nextIndex, 5);
+  assert.deepEqual(advanceFolderGroup(second.group, 5, 2), { group: null, directory: "/input" });
+});
 
 test("duration and file-size formatting", () => {
   assert.equal(formatDuration(0), "0:00");
