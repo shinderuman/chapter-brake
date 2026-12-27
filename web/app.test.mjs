@@ -10,6 +10,13 @@ test("rendered markup does not use CSP-blocked inline styles", () => {
   assert.doesNotMatch(appSource, /\sstyle\s*=/i);
 });
 
+test("updated static assets use the same cache version", () => {
+  const version = indexSource.match(/src="\.\/app\.js\?v=([a-z0-9]+)"/)?.[1];
+  assert.ok(version);
+  assert.ok(indexSource.includes(`href="./styles.css?v=${version}"`));
+  assert.ok(appSource.includes(`from "./model.mjs?v=${version}"`));
+});
+
 test("analysis busy state reports determinate progress", () => {
   assert.match(appSource, /<progress class="busy-progress"[^>]*max="100" value="0">0%<\/progress>/);
   assert.match(appSource, /"入力を解析中…", true/);

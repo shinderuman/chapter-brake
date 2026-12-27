@@ -14,7 +14,7 @@ import {
   runtimeLabel,
   settingsPayload,
   updateQueueETA,
-} from "./model.mjs";
+} from "./model.mjs?v=85fa84a";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");

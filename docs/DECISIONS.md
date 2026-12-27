@@ -77,6 +77,8 @@
 - Local Web App Serverは静的配信、Unixソケット中継、プロセス管理を担う。
 - ChapterBrakeはアプリ固有のHTML/CSS/JavaScriptとAPIを所有する。
 - SortableJSを含むUIライブラリはChapterBrake側でバージョン固定する。
+- 静的Webファイルのみを稼働中に更新する場合も新しい組み合わせで読み込めるよう、
+  CSS、JavaScript、モデルの参照には同じキャッシュ用バージョンを付ける。
 
 ## D-012: 信頼済みLANから操作可能にする
 
