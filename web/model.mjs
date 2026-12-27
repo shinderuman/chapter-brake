@@ -8,6 +8,24 @@ export function formatDuration(seconds) {
   return `${minutes}:${String(remaining).padStart(2, "0")}`;
 }
 
+export function updateQueueETA(previous, runtime, jobs, now) {
+  const seconds = runtime?.queue_eta_seconds;
+  if (!runtime?.running || !Number.isFinite(seconds) || seconds <= 0) return null;
+
+  const key = JSON.stringify([
+    runtime.current?.job_id,
+    runtime.current?.stage,
+    runtime.current?.encoding_paused,
+    jobs.map(job => job.id),
+  ]);
+  if (previous?.key === key && now - previous.updatedAt < 30_000) return previous;
+
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const text = hours > 0 ? `${hours}時間${minutes % 60}分` : `${minutes}分`;
+  return { key, updatedAt: now, text };
+}
+
 export function fileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return `${bytes} B`;

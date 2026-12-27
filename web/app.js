@@ -13,6 +13,7 @@ import {
   queuePosition,
   runtimeLabel,
   settingsPayload,
+  updateQueueETA,
 } from "./model.mjs";
 
 const main = document.querySelector("#main");
@@ -37,6 +38,7 @@ let queueSortable = null;
 let queueDragging = false;
 let queueRenderKey = "";
 let jobDialogRenderKey = "";
+let displayedQueueETA = null;
 
 const state = {
   view: "files",
@@ -174,8 +176,10 @@ function render() {
 
 function renderHeader() {
   const label = runtimeLabel(state.runtime);
-  const eta = state.runtime?.queue_eta_seconds > 0 ? ` · 全体ETA 約${formatDuration(state.runtime.queue_eta_seconds)}` : "";
-  globalStatus.textContent = `${label}${eta}`;
+  displayedQueueETA = updateQueueETA(displayedQueueETA, state.runtime, normalizeArray(state.queue?.jobs), performance.now());
+  const eta = displayedQueueETA ? ` · 全体ETA 約${displayedQueueETA.text}` : "";
+  const text = `${label}${eta}`;
+  if (globalStatus.textContent !== text) globalStatus.textContent = text;
 }
 
 function renderAlert() {
@@ -821,6 +825,7 @@ async function saveSettings(form) {
 function connectEvents() {
   const source = new EventSource("./api/events");
   source.addEventListener("open", () => {
+    displayedQueueETA = null;
     connectionStatus.textContent = "接続済み";
     connectionStatus.className = "connection online";
   });

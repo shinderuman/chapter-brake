@@ -16,6 +16,7 @@ import {
   queuePosition,
   runtimeLabel,
   settingsPayload,
+  updateQueueETA,
 } from "./model.mjs";
 
 test("duration and file-size formatting", () => {
@@ -27,6 +28,33 @@ test("duration and file-size formatting", () => {
   assert.equal(progressPercent(-1), 0);
   assert.equal(progressPercent(0.7459), 75);
   assert.equal(progressPercent(2), 100);
+});
+
+test("queue ETA changes at most every 30 seconds during continuous progress", () => {
+  const jobs = [{ id: "job-1" }, { id: "job-2" }];
+  const runtime = { running: true, current: { job_id: "job-1", stage: "handbrake" }, queue_eta_seconds: 103_261 };
+  const first = updateQueueETA(null, runtime, jobs, 1000);
+  assert.equal(first.text, "28時間42分");
+
+  const changed = { ...runtime, queue_eta_seconds: 103_999 };
+  assert.equal(updateQueueETA(first, changed, jobs, 30_999), first);
+  const next = updateQueueETA(first, changed, jobs, 31_000);
+  assert.equal(next.text, "28時間54分");
+  assert.equal(updateQueueETA(next, { ...runtime, queue_eta_seconds: 15 }, jobs, 61_000).text, "1分");
+});
+
+test("queue ETA immediately follows job, queue, pause and availability changes", () => {
+  const jobs = [{ id: "job-1" }, { id: "job-2" }];
+  const runtime = { running: true, current: { job_id: "job-1", stage: "handbrake", encoding_paused: false }, queue_eta_seconds: 3600 };
+  const first = updateQueueETA(null, runtime, jobs, 0);
+  const changed = { ...runtime, queue_eta_seconds: 120 };
+  assert.equal(updateQueueETA(first, changed, [...jobs, { id: "job-3" }], 100).text, "2分");
+  assert.equal(updateQueueETA(first, { ...changed, current: { ...runtime.current, job_id: "job-2" } }, jobs.slice(1), 100).text, "2分");
+  assert.equal(updateQueueETA(first, { ...changed, current: { ...runtime.current, encoding_paused: true } }, jobs, 100).text, "2分");
+  assert.equal(updateQueueETA(first, { ...changed, current: { ...runtime.current, stage: "verify" } }, jobs, 100).text, "2分");
+  assert.equal(updateQueueETA(first, { ...runtime, running: false }, jobs, 100), null);
+  assert.equal(updateQueueETA(first, { ...runtime, queue_eta_seconds: 0 }, jobs, 100), null);
+  assert.equal(updateQueueETA(null, changed, jobs, 100).text, "2分");
 });
 
 test("analysis ID uses random values available on LAN HTTP origins", () => {
