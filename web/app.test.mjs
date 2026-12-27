@@ -62,6 +62,11 @@ test("multiple folder selections open an explicit order and title setup before s
   assert.match(appSource, /state\.group = group/);
 });
 
+test("folder order uses the existing drag handle and SortableJS", () => {
+  assert.match(appSource, /groupSortable = new window.Sortable\(main.querySelector\("#group-folder-list"\),[\s\S]*?handle: ".drag-handle"[\s\S]*?queueMicrotask\(\(\) => reorderGroupFolders\(oldIndex, newIndex\)\)/);
+  assert.doesNotMatch(appSource, /data-action="group-move"/);
+});
+
 test("group naming is initialized before preset calculation and advances after successful queue addition", () => {
   const choosePreset = appSource.slice(appSource.indexOf("async function choosePreset"), appSource.indexOf("function renderNaming"));
   assert.match(choosePreset, /\/naming`[\s\S]*?base: state\.group\.base[\s\S]*?\/preset`/);

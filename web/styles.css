@@ -303,7 +303,6 @@ select:focus-visible {
 .group-folder { gap: 12px; }
 .group-folder-name { flex: 1; min-width: 0; }
 .group-folder-name small { overflow-wrap: anywhere; }
-.group-folder .button-group { flex: none; }
 .group-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .group-progress > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; font-size: 12px; }
 .group-progress span { color: var(--muted); overflow-wrap: anywhere; }

@@ -19,7 +19,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=3cfc23b";
+} from "./model.mjs?v=b039a3a";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -508,14 +508,13 @@ async function openSelectedFolders() {
 function renderGroupOrder() {
   const setup = state.groupSetup;
   main.innerHTML = `
-    ${pageHeader("連続登録", "作業順と共通タイトルを決める", "フォルダを処理する順に並べ、全フォルダで使う出力ベース名を入力してください。")}
+    ${pageHeader("連続登録", "作業順と共通タイトルを決める", "フォルダをドラッグして作業順に並べ、全フォルダで使う出力ベース名を入力してください。")}
     <form id="group-order-form" class="panel">
       <div class="field group-base-field"><label for="group-base">共通の出力ベース名</label><input id="group-base" name="base" type="text" value="${escapeHTML(setup.base)}" required autocomplete="off"></div>
       <div id="group-folder-list" class="choice-list" aria-label="フォルダの作業順">
         ${setup.folders.map((folder, index) => `<div class="list-card group-folder">
           <button type="button" class="drag-handle" aria-label="作業順をドラッグして変更">↕</button>
           <span class="group-folder-name"><strong>${index + 1}. ${escapeHTML(folder.Name)}</strong><small>${escapeHTML(folder.Path)}</small></span>
-          <div class="button-group"><button type="button" class="button tiny secondary" data-action="group-move" data-index="${index}" data-direction="up" aria-label="${escapeHTML(folder.Name)}を上へ" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="button tiny secondary" data-action="group-move" data-index="${index}" data-direction="down" aria-label="${escapeHTML(folder.Name)}を下へ" ${index === setup.folders.length - 1 ? "disabled" : ""}>↓</button></div>
         </div>`).join("")}
       </div>
       <div class="button-row split"><button type="button" class="button ghost" data-action="cancel-group-setup">フォルダ選択へ戻る</button><button type="submit" class="button">連続登録を開始</button></div>
@@ -1178,11 +1177,6 @@ document.addEventListener("click", async event => {
       case "open-directory": await openFiles(path); break;
       case "retry-files": await openFiles(state.lastInputDirectory); break;
       case "selected-folders": await openSelectedFolders(); break;
-      case "group-move": {
-        const from = Number(target.dataset.index);
-        reorderGroupFolders(from, from + (direction === "up" ? -1 : 1));
-        break;
-      }
       case "cancel-group-setup": cancelGroupSetup(); break;
       case "end-group": await endFolderGroup(); break;
       case "analyze-file": await analyzeFile(path); break;
