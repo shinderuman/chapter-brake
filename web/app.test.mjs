@@ -42,6 +42,16 @@ test("completed workflow steps are direct back-navigation controls", () => {
   assert.match(appSource, /if \(index === 0\) \{\s*state\.draft = null;\s*await openFiles/);
 });
 
+test("file navigation remembers a directory's selected path and scroll position", () => {
+  assert.match(appSource, /fileScrollPositions: new Map\(\)/);
+  assert.match(appSource, /function rememberFileScroll\(anchorPath\)[\s\S]*?state\.fileScrollPositions\.set\(state\.files\.directory/);
+  assert.match(appSource, /anchorOffset: anchor\?\.getBoundingClientRect\(\)\.top/);
+  assert.match(appSource, /function restoreFileScroll\(\)[\s\S]*?saved\.anchorOffset[\s\S]*?window\.scrollTo/);
+  assert.match(appSource, /async function openFiles\(directory\) \{\s*rememberFileScroll\(directory\)/);
+  assert.match(appSource, /async function analyzeFile\(path\) \{\s*rememberFileScroll\(path\)/);
+  assert.match(appSource, /"キューへ追加中…"\);\s*render\(\);\s*restoreFileScroll\(\)/);
+});
+
 test("chapter checkbox changes refresh output totals immediately", () => {
   assert.match(appSource, /function refreshChapterOutputDurations\(form\)/);
   assert.match(appSource, /chapterOutputDurations\(/);

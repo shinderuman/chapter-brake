@@ -61,6 +61,7 @@ const state = {
   logs: new Map(),
   busy: false,
   lastInputDirectory: null,
+  fileScrollPositions: new Map(),
 };
 
 class APIError extends Error {
@@ -367,7 +368,26 @@ async function goToWorkflowStep(index) {
   render();
 }
 
+function rememberFileScroll(anchorPath) {
+  if (state.view !== "files" || !state.files?.directory) return;
+  const anchor = [...main.querySelectorAll(".file-list [data-path]")].find(item => item.dataset.path === anchorPath);
+  state.fileScrollPositions.set(state.files.directory, {
+    top: window.scrollY,
+    anchorPath: anchor?.dataset.path,
+    anchorOffset: anchor?.getBoundingClientRect().top,
+  });
+}
+
+function restoreFileScroll() {
+  if (state.view !== "files") return;
+  const saved = state.fileScrollPositions.get(state.files?.directory);
+  const anchor = saved && [...main.querySelectorAll(".file-list [data-path]")].find(item => item.dataset.path === saved.anchorPath);
+  const top = anchor ? window.scrollY + anchor.getBoundingClientRect().top - saved.anchorOffset : saved?.top ?? 0;
+  window.scrollTo(0, Math.max(0, top));
+}
+
 async function openFiles(directory) {
+  rememberFileScroll(directory);
   await perform(async () => {
     const suffix = directory ? `?directory=${encodeURIComponent(directory)}` : "";
     state.files = await api(`/files${suffix}`);
@@ -375,6 +395,7 @@ async function openFiles(directory) {
     state.view = "files";
   }, "入力ファイルを読み込み中…");
   render();
+  restoreFileScroll();
 }
 
 function renderFiles() {
@@ -394,6 +415,7 @@ function renderFiles() {
 }
 
 async function analyzeFile(path) {
+  rememberFileScroll(path);
   await perform(async () => {
     const analysisID = createAnalysisID();
     const draftRequest = api("/drafts", { method: "POST", body: { input: path, analysis_id: analysisID } });
@@ -693,6 +715,7 @@ async function addToQueue() {
     state.view = "files";
   }, "キューへ追加中…");
   render();
+  restoreFileScroll();
   showToast("キューへ追加しました。続けて登録できます");
 }
 
