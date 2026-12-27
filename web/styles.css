@@ -177,6 +177,22 @@ select:focus-visible {
 .rail-meter-time { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rail-clock { position: relative; flex: none; width: 12px; height: 12px; border: 1px solid currentColor; border-radius: 50%; }
 .rail-clock::after { position: absolute; top: 2px; left: 4px; width: 3px; height: 4px; border-left: 1px solid currentColor; border-bottom: 1px solid currentColor; content: ""; }
+.encoding-speed-monitor { background: var(--panel-raised); border-radius: 7px; margin-top: 8px; padding: 9px 10px; }
+.encoding-speed-monitor[hidden] { display: none; }
+.speed-monitor-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; color: var(--muted); font-size: 11px; }
+.speed-monitor-stat { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.speed-monitor-stat strong { color: var(--text); font-size: 23px; font-variant-numeric: tabular-nums; letter-spacing: -.5px; line-height: 1.1; }
+.speed-monitor-stat small { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.speed-monitor-reference { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.speed-monitor-reference strong { color: var(--text); }
+.speed-reference-mark { width: 16px; border-top: 1px dashed var(--muted); }
+.speed-monitor-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 10px; font-variant-numeric: tabular-nums; }
+.speed-monitor-status::before { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); content: ""; }
+.speed-monitor-status[data-state="active"]::before { background: var(--green); }
+.speed-monitor-status[data-state="stale"] { color: var(--orange); }
+.speed-monitor-status[data-state="stale"]::before { background: var(--orange); }
+.speed-history { display: block; width: 100%; height: 76px; margin: 8px 0 2px; }
+.speed-history-axis { display: flex; justify-content: space-between; padding-left: 28px; color: var(--muted); font-size: 10px; }
 
 .icon-button {
   display: grid;

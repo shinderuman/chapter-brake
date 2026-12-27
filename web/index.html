@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=a6b0b9e">
+  <link rel="stylesheet" href="./styles.css?v=fd074e2">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=a6b0b9e"></script>
+  <script type="module" src="./app.js?v=fd074e2"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -54,6 +54,15 @@
               <div class="rail-meter-time"><span class="rail-clock" aria-hidden="true"></span><span class="sr-only">残り時間</span><span id="queue-eta">—</span></div>
             </section>
           </div>
+          <section id="encoding-speed-monitor" class="encoding-speed-monitor" aria-label="エンコード速度" hidden>
+            <div class="speed-monitor-header">
+              <div class="speed-monitor-stat"><span>30秒平均</span><strong><span id="speed-average">—</span> <small>FPS</small></strong></div>
+              <span class="speed-monitor-reference" title="HandBrakeCLIが報告する平均FPS"><span class="speed-reference-mark" aria-hidden="true"></span>ジョブ平均 <strong id="speed-job-average">—</strong></span>
+              <span id="speed-status" class="speed-monitor-status" data-state="idle">計測中</span>
+            </div>
+            <canvas id="speed-history" class="speed-history" role="img" aria-label="直近5分間の30秒平均FPSの推移。点線はジョブ平均FPS"></canvas>
+            <div class="speed-history-axis"><span>5分前</span><span>現在</span></div>
+          </section>
         </div>
         <div class="rail-control-row">
           <div id="queue-bulk-controls" class="queue-bulk-controls" hidden>

@@ -10,6 +10,7 @@ import {
   chapterOutputRanges,
   createAnalysisID,
   deletableQueueJobIDs,
+  encodingSpeedView,
   fileSize,
   formatDuration,
   formatProgress,
@@ -114,6 +115,39 @@ test("postprocessing preserves current progress and total reaches 100 only on co
   assert.equal(formatProgress(0.005), "0.5%");
   assert.equal(formatProgress(0.99999), "99.9%");
   assert.equal(formatProgress(1), "100.0%");
+});
+
+test("encoding speed uses the latest server history and detects a lack of progress", () => {
+  const now = 600_000;
+  const current = { stage: "handbrake", encoding_speed: {
+    captured_at_ms: now, last_progress_at_ms: now - 2_000,
+    average_fps_30s: 17.2, job_average_fps: 26.9,
+    history: [{ timestamp_ms: now - 301_000, fps: 30, segment: 0 }, { timestamp_ms: now - 10_000, fps: 20, segment: 0 }, { timestamp_ms: now - 1_000, fps: 17.2, segment: 0 }],
+  } };
+  const runtime = { running: true, current };
+  const view = encodingSpeedView(runtime, now, true);
+  assert.equal(view.average, 17.2);
+  assert.equal(view.jobAverage, 26.9);
+  assert.deepEqual(view.history.map(point => point.fps), [20, 17.2]);
+  assert.equal(view.status, "進捗更新 2秒前");
+  assert.equal(view.statusStyle, "active");
+  const stalled = encodingSpeedView(runtime, now + 31_000, true);
+  assert.equal(stalled.average, null);
+  assert.equal(stalled.status, "進捗更新 33秒前");
+  assert.equal(stalled.statusStyle, "stale");
+  const paused = encodingSpeedView({ ...runtime, current: { ...current, encoding_paused: true } }, now + 60_000, true);
+  assert.equal(paused.average, null);
+  assert.equal(paused.status, "一時停止中");
+  assert.equal(paused.statusStyle, "idle");
+  assert.equal(encodingSpeedView(runtime, now, false).status, "再接続中");
+  assert.equal(encodingSpeedView(runtime, now, false).average, null);
+  assert.equal(encodingSpeedView({ running: true, current: { stage: "scan" } }, now, true).status, "エンコード準備・後処理中");
+});
+
+test("zero FPS remains measurable and missing FPS remains unavailable", () => {
+  const current = { stage: "handbrake", encoding_speed: { last_progress_at_ms: 1000, average_fps_30s: 0, history: [{timestamp_ms: 1000, fps: 0, segment: 0}] } };
+  assert.equal(encodingSpeedView({ running: true, current }, 1000, true).average, 0);
+  assert.equal(encodingSpeedView({ running: true, current: {stage: "handbrake"} }, 1000, true).average, null);
 });
 
 test("queue ETA changes at most every 30 seconds during continuous progress", () => {

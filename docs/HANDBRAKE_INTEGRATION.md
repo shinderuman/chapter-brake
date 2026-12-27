@@ -116,7 +116,9 @@ DLNAサーバー・クライアントでは、HandBrake出力直後に引き継�
 ## 8. ログと進捗
 
 - HandBrakeCLI、mkvpropedit、ffmpeg、ffprobeの標準出力・標準エラーは完全保存する。
-- JSONログが利用可能なら進捗表示へ使う。
+- JSONログが利用可能なら進捗表示へ使う。実動作中のHandBrakeCLI出力で
+  `State: WORKING`の`Working.Rate`と`Working.RateAvg`を確認した。前者を最新FPS、
+  後者をCLIの平均FPSとして読み取る。速度表示のためにCLI引数や実行方法を変更しない。
 - JSONパース失敗でエンコード自体を失敗扱いにしない。生ログは必ず残す。
 - Web表示とログ書き込みのために、無制限バッファへ全出力を保持しない。ストリームとして処理する。
 

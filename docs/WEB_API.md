@@ -250,12 +250,29 @@ The queue response contains a `runtime` object:
     "eta_seconds":391,
     "duration_seconds":1421,
     "encoding_paused":false,
+    "encoding_speed":{
+      "average_fps_30s":17.2,
+      "job_average_fps":26.9,
+      "captured_at_ms":1795982400000,
+      "last_progress_at_ms":1795982398000,
+      "history":[{"timestamp_ms":1795982399000,"fps":17.2,"segment":0}]
+    },
     "log_path":"/Users/example/Library/Logs/ChapterBrake/job-....log"
   },
   "queue_eta_seconds":1750,
   "persistent_state":{"version":1,"status":"running"}
 }
 ```
+
+The optional `encoding_speed` is present during the HandBrake stage. The server samples
+`Working.Rate` at most once per second and averages observations in the last 30 seconds.
+`job_average_fps` is HandBrake's reported `Working.RateAvg`. Missing or expired measurements
+omit their corresponding average field. Zero FPS is a valid observation. The history contains
+30-second averages sampled every 10 seconds plus the latest available point, limited to five
+minutes. All time fields are Unix milliseconds; `last_progress_at_ms` tracks the last increase
+in progress, or the start/resumption of measurement. A new job resets history. Pause/resume
+and pass changes separate graph segments. Native pause omits the recent average; the
+client advances the display clock using `captured_at_ms` even without SSE updates.
 
 Transitions:
 
@@ -272,7 +289,7 @@ running --backend termination--> finish current --> paused --> process exit
 ```
 
 `state.json` remains the persistent authority for running/failure recovery.
-Progress, ETA, native pause state, and in-memory drafts are intentionally not
+Progress, ETA, FPS history, native pause state, and in-memory drafts are intentionally not
 persistent.
 
 ## 6. Server-Sent Events

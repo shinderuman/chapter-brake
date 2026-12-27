@@ -164,7 +164,7 @@
 
 実行中ジョブと直近の異常停止を永続化する。`status`は`idle`、`running`、
 `failed`のいずれかとし、`running`のまま次回起動した場合は前回異常終了として
-`failed`へ更新する。進捗率は保存せず、`queue.json`の高頻度更新も行わない。
+`failed`へ更新する。進捗率やFPS履歴は保存せず、`queue.json`の高頻度更新も行わない。
 
 ## My Presets.json
 

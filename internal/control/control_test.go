@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"chapterbrake/internal/handbrake"
 	"chapterbrake/internal/queue"
 	"chapterbrake/internal/runner"
 	"chapterbrake/internal/runstate"
@@ -86,7 +85,9 @@ func TestControllerRunPauseResumeAndPauseAfterCurrent(t *testing.T) {
 	engine := &fakeEngine{alert: runstate.Idle()}
 	engine.run = func(_ context.Context, callbacks runner.Callbacks) (runner.Result, error) {
 		callbacks.Stage(service.queue.Jobs[0].ID, "handbrake")
-		callbacks.Progress(service.queue.Jobs[0].ID, handbrake.Progress{Fraction: 0.5, ETASeconds: 12})
+		progress := speedProgress(0.5, 24)
+		progress.ETASeconds = 12
+		callbacks.Progress(service.queue.Jobs[0].ID, progress)
 		<-release
 		if !callbacks.PauseRequested() {
 			return runner.Result{}, errors.New("pause was not requested")
@@ -118,6 +119,9 @@ func TestControllerRunPauseResumeAndPauseAfterCurrent(t *testing.T) {
 	}
 	if !snapshot.Current.EncodingPaused {
 		t.Fatal("encoding_paused = false")
+	}
+	if speed := snapshot.Current.EncodingSpeed; speed == nil || speed.AverageFPS30s != nil || len(speed.History) != 1 || speed.History[0].FPS != 24 {
+		t.Fatalf("paused speed = %#v", speed)
 	}
 	if err := controller.ResumeEncoding(); err != nil {
 		t.Fatal(err)

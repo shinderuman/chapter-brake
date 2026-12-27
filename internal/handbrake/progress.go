@@ -14,15 +14,19 @@ type Progress struct {
 	ETASeconds int
 	Pass       int
 	PassCount  int
+	Rate       *float64
+	RateAvg    *float64
 }
 
 type progressDocument struct {
 	State   string `json:"State"`
 	Working struct {
-		ETASeconds int     `json:"ETASeconds"`
-		Pass       int     `json:"Pass"`
-		PassCount  int     `json:"PassCount"`
-		Progress   float64 `json:"Progress"`
+		ETASeconds int      `json:"ETASeconds"`
+		Pass       int      `json:"Pass"`
+		PassCount  int      `json:"PassCount"`
+		Progress   float64  `json:"Progress"`
+		Rate       *float64 `json:"Rate"`
+		RateAvg    *float64 `json:"RateAvg"`
 	} `json:"Working"`
 }
 
@@ -80,6 +84,8 @@ func (w *ProgressWriter) consume() {
 				ETASeconds: document.Working.ETASeconds,
 				Pass:       document.Working.Pass,
 				PassCount:  document.Working.PassCount,
+				Rate:       document.Working.Rate,
+				RateAvg:    document.Working.RateAvg,
 			})
 		}
 		w.buffer = append([]byte(nil), w.buffer[objectEnd:]...)

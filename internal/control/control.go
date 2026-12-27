@@ -28,13 +28,14 @@ type Engine interface {
 }
 
 type Current struct {
-	JobID           string  `json:"job_id"`
-	Stage           string  `json:"stage"`
-	Progress        float64 `json:"progress"`
-	ETASeconds      int64   `json:"eta_seconds"`
-	DurationSeconds int64   `json:"duration_seconds"`
-	EncodingPaused  bool    `json:"encoding_paused"`
-	LogPath         string  `json:"log_path,omitempty"`
+	JobID           string         `json:"job_id"`
+	Stage           string         `json:"stage"`
+	Progress        float64        `json:"progress"`
+	ETASeconds      int64          `json:"eta_seconds"`
+	DurationSeconds int64          `json:"duration_seconds"`
+	EncodingPaused  bool           `json:"encoding_paused"`
+	LogPath         string         `json:"log_path,omitempty"`
+	EncodingSpeed   *EncodingSpeed `json:"encoding_speed,omitempty"`
 }
 
 type Failure struct {
@@ -76,6 +77,7 @@ type Controller struct {
 	currentPausedFor  time.Duration
 	encodingPaused    bool
 	speedFactor       float64
+	encodingSpeed     encodingSpeedTracker
 	currentLogPath    string
 	lastFailure       *Failure
 	changed           chan struct{}
@@ -128,6 +130,7 @@ func (controller *Controller) Start() error {
 	controller.currentPausedFor = 0
 	controller.encodingPaused = false
 	controller.speedFactor = 0
+	controller.encodingSpeed = encodingSpeedTracker{}
 	controller.lastFailure = nil
 	controller.engine.SetCallbacks(runner.Callbacks{
 		Stage:          controller.onStage,
@@ -191,11 +194,13 @@ func (controller *Controller) ResumeEncoding() error {
 		return err
 	}
 	controller.mu.Lock()
+	now := controller.now()
 	if !controller.currentPausedAt.IsZero() {
-		controller.currentPausedFor += controller.now().Sub(controller.currentPausedAt)
+		controller.currentPausedFor += now.Sub(controller.currentPausedAt)
 	}
 	controller.currentPausedAt = time.Time{}
 	controller.encodingPaused = false
+	controller.encodingSpeed.resume(now)
 	controller.notifyLocked()
 	controller.mu.Unlock()
 	return nil
@@ -304,6 +309,9 @@ func (controller *Controller) Snapshot() (Snapshot, error) {
 			EncodingPaused:  controller.encodingPaused,
 			LogPath:         controller.currentLogPath,
 		}
+		if controller.currentStage == "handbrake" {
+			snapshot.Current.EncodingSpeed = controller.encodingSpeed.snapshot(controller.now(), controller.encodingPaused)
+		}
 	}
 	if controller.lastFailure != nil {
 		failure := *controller.lastFailure
@@ -354,6 +362,7 @@ func (controller *Controller) run(ctx context.Context, done chan struct{}) {
 	controller.currentPausedFor = 0
 	controller.encodingPaused = false
 	controller.speedFactor = 0
+	controller.encodingSpeed = encodingSpeedTracker{}
 	controller.currentLogPath = ""
 	switch {
 	case canceled:
@@ -387,6 +396,7 @@ func (controller *Controller) onStage(jobID, stage string) {
 	controller.currentStage = stage
 	if stage == "handbrake" && controller.currentStartedAt.IsZero() {
 		controller.currentStartedAt = controller.now()
+		controller.encodingSpeed.begin(controller.currentStartedAt)
 		controller.currentPausedAt = time.Time{}
 		controller.currentPausedFor = 0
 		controller.encodingPaused = false
@@ -401,6 +411,7 @@ func (controller *Controller) onStage(jobID, stage string) {
 	} else if stage != "handbrake" {
 		controller.currentProgress = 0
 		controller.currentETA = 0
+		controller.encodingSpeed = encodingSpeedTracker{}
 		controller.currentStartedAt = time.Time{}
 		controller.currentPausedAt = time.Time{}
 		controller.currentPausedFor = 0
@@ -416,9 +427,13 @@ func (controller *Controller) onProgress(jobID string, progress handbrake.Progre
 	controller.currentStage = "handbrake"
 	controller.currentProgress = progress.Fraction
 	controller.currentETA = time.Duration(progress.ETASeconds) * time.Second
-	activeElapsed := controller.now().Sub(controller.currentStartedAt) - controller.currentPausedFor
+	now := controller.now()
+	if !controller.encodingPaused {
+		controller.encodingSpeed.record(now, progress)
+	}
+	activeElapsed := now.Sub(controller.currentStartedAt) - controller.currentPausedFor
 	if !controller.currentPausedAt.IsZero() {
-		activeElapsed -= controller.now().Sub(controller.currentPausedAt)
+		activeElapsed -= now.Sub(controller.currentPausedAt)
 	}
 	if progress.Fraction > 0 && controller.currentDuration > 0 && activeElapsed > 0 {
 		controller.speedFactor = float64(activeElapsed) / progress.Fraction / float64(controller.currentDuration)

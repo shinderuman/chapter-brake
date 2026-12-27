@@ -28,13 +28,23 @@ test("queue counts and clear action share the header above the two progress mete
 });
 
 test("the queue overview stays visible when the queue rail scrolls", () => {
-  assert.match(indexSource, /<aside class="queue-rail"[^>]*>\s*<div class="rail-overview">\s*<div class="rail-header">[\s\S]*?class="rail-meters"[\s\S]*?<\/div>\s*<\/div>\s*<div class="rail-control-row">/);
+  assert.match(indexSource, /<aside class="queue-rail"[^>]*>\s*<div class="rail-overview">\s*<div class="rail-header">[\s\S]*?class="rail-meters"[\s\S]*?id="encoding-speed-monitor"[\s\S]*?<\/section>\s*<\/div>\s*<div class="rail-control-row">/);
   assert.match(styleSource, /\.queue-rail\s*\{[^}]*overflow:\s*auto/);
   assert.match(styleSource, /\.rail-overview\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*background:\s*var\(--panel\)/);
 });
 
 test("scrolling at the queue rail boundary does not scroll the folder pane", () => {
   assert.match(styleSource, /\.queue-rail\s*\{[^}]*overflow:\s*auto;[^}]*overscroll-behavior-y:\s*contain/);
+});
+
+test("the FPS history chart is in the fixed queue overview and updates without snapshots", () => {
+  assert.match(indexSource, /class="rail-overview"[\s\S]*?id="encoding-speed-monitor"[\s\S]*?id="speed-average"[\s\S]*?id="speed-job-average"[\s\S]*?id="speed-status"[\s\S]*?<canvas id="speed-history"[\s\S]*?class="rail-control-row"/);
+  assert.match(appSource, /function renderHeader\(\)[\s\S]*?renderEncodingSpeed\(\)/);
+  assert.match(appSource, /speed.captured_at_ms \+ clock - speedReceivedAt/);
+  assert.match(appSource, /setInterval\(renderEncodingSpeed, 1000\)/);
+  assert.match(appSource, /point.segment !== previous.segment/);
+  assert.match(appSource, /point.timestamp_ms - previous.timestamp_ms > 20_000/);
+  assert.match(appSource, /context.setLineDash\(\[4, 4\]\)/);
 });
 
 test("the two progress bars and percentages update with the queue header", () => {

@@ -88,6 +88,35 @@ export function formatProgress(fraction) {
   return `${Math.min(percent, fraction < 1 ? 99.9 : 100).toFixed(1)}%`;
 }
 
+export function encodingSpeedView(runtime, now, connected) {
+  const current = runtime?.running ? runtime.current : null;
+  const speed = current?.encoding_speed;
+  const history = normalizeArray(speed?.history).filter(point =>
+    Number.isFinite(point.timestamp_ms) && point.timestamp_ms >= now - 300_000 && point.timestamp_ms <= now &&
+    Number.isFinite(point.fps) && point.fps >= 0,
+  );
+  const age = Number.isFinite(speed?.last_progress_at_ms)
+    ? Math.max(0, Math.floor((now - speed.last_progress_at_ms) / 1000))
+    : null;
+  const encoding = current?.stage === "handbrake";
+  const paused = Boolean(current?.encoding_paused);
+  const recent = history.at(-1);
+  const average = encoding && !paused && connected && recent && now - recent.timestamp_ms <= 30_000
+    && Number.isFinite(speed.average_fps_30s) && speed.average_fps_30s >= 0 ? speed.average_fps_30s : null;
+  const jobAverage = Number.isFinite(speed?.job_average_fps) && speed.job_average_fps >= 0 ? speed.job_average_fps : null;
+  let status = "計測中";
+  let statusStyle = "idle";
+  if (!connected) status = "再接続中";
+  else if (!encoding) status = "エンコード準備・後処理中";
+  else if (paused) status = "一時停止中";
+  else if (age != null && (history.length > 0 || age >= 30)) {
+    const elapsed = age < 60 ? `${age}秒` : `${Math.floor(age / 60)}分${age % 60}秒`;
+    status = `進捗更新 ${elapsed}前`;
+    statusStyle = age >= 30 ? "stale" : "active";
+  }
+  return { average, jobAverage, history, status, statusStyle };
+}
+
 export function createAnalysisID(cryptoSource = globalThis.crypto) {
   if (!cryptoSource?.getRandomValues) {
     throw new Error("このブラウザでは解析IDを生成できません");

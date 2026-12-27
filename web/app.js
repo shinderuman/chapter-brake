@@ -6,6 +6,7 @@ import {
   chapterOutputDurations,
   createAnalysisID,
   deletableQueueJobIDs,
+  encodingSpeedView,
   fileSize,
   formatDuration,
   formatProgress,
@@ -21,7 +22,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=a6b0b9e";
+} from "./model.mjs?v=fd074e2";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -53,6 +54,11 @@ const currentProgressBar = document.querySelector("#current-progress-bar");
 const totalProgressBar = document.querySelector("#queue-progress-bar");
 const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
+const speedMonitor = document.querySelector("#encoding-speed-monitor");
+const speedAverage = document.querySelector("#speed-average");
+const speedJobAverage = document.querySelector("#speed-job-average");
+const speedStatus = document.querySelector("#speed-status");
+const speedHistory = document.querySelector("#speed-history");
 
 let queueSortable = null;
 let groupSortable = null;
@@ -62,6 +68,8 @@ let jobDialogRenderKey = "";
 let displayedQueueETA = null;
 let displayedCurrentETA = null;
 let queueDeleteInProgress = false;
+let speedSnapshot = null;
+let speedReceivedAt = 0;
 
 const state = {
   view: "files",
@@ -218,6 +226,98 @@ function renderHeader() {
   const currentText = displayedCurrentETA ? `約${displayedCurrentETA.text}` : "—";
   if (queueETA.textContent !== queueText) queueETA.textContent = queueText;
   if (currentETA.textContent !== currentText) currentETA.textContent = currentText;
+  renderEncodingSpeed();
+}
+
+function renderEncodingSpeed() {
+  speedMonitor.hidden = !state.runtime?.running;
+  if (speedMonitor.hidden) return;
+
+  const speed = state.runtime.current?.encoding_speed ?? null;
+  const clock = performance.now();
+  if (speed !== speedSnapshot) {
+    speedSnapshot = speed;
+    speedReceivedAt = clock;
+  }
+  // SSEが途絶えても、サーバー時刻を基準に進捗更新からの経過時間を表示する。
+  const now = Number.isFinite(speed?.captured_at_ms) ? speed.captured_at_ms + clock - speedReceivedAt : Date.now();
+  const view = encodingSpeedView(state.runtime, now, connectionStatus.classList.contains("online"));
+  const average = view.average == null ? "—" : view.average.toFixed(1);
+  const jobAverage = view.jobAverage == null ? "—" : view.jobAverage.toFixed(1);
+  if (speedAverage.textContent !== average) speedAverage.textContent = average;
+  if (speedJobAverage.textContent !== jobAverage) speedJobAverage.textContent = jobAverage;
+  if (speedStatus.textContent !== view.status) speedStatus.textContent = view.status;
+  if (speedStatus.dataset.state !== view.statusStyle) speedStatus.dataset.state = view.statusStyle;
+  drawEncodingSpeedGraph(view, now);
+}
+
+function drawEncodingSpeedGraph(view, now) {
+  const { width, height } = speedHistory.getBoundingClientRect();
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (speedHistory.width !== pixelWidth) speedHistory.width = pixelWidth;
+  if (speedHistory.height !== pixelHeight) speedHistory.height = pixelHeight;
+  const context = speedHistory.getContext("2d");
+  if (!context) return;
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.clearRect(0, 0, width, height);
+
+  const colors = getComputedStyle(speedHistory);
+  const gridColor = colors.getPropertyValue("--line").trim();
+  const mutedColor = colors.getPropertyValue("--muted").trim();
+  const lineColor = colors.getPropertyValue("--accent").trim();
+  const maximum = Math.max(30, view.jobAverage ?? 0, ...view.history.map(point => point.fps));
+  const maxFPS = Math.ceil(maximum / 10) * 10;
+  const left = 28;
+  const right = width - 4;
+  const top = 6;
+  const bottom = height - 6;
+  const x = timestamp => right - (right - left) * (now - timestamp) / 300_000;
+  const y = fps => bottom - (bottom - top) * fps / maxFPS;
+  context.font = "10px system-ui, sans-serif";
+  context.textBaseline = "middle";
+  context.fillStyle = mutedColor;
+  context.strokeStyle = gridColor;
+  context.lineWidth = 1;
+  for (const tick of [0, maxFPS / 2, maxFPS]) {
+    context.fillText(String(tick), 0, y(tick));
+    context.beginPath();
+    context.moveTo(left, y(tick));
+    context.lineTo(right, y(tick));
+    context.stroke();
+  }
+
+  if (view.jobAverage != null) {
+    context.strokeStyle = mutedColor;
+    context.setLineDash([4, 4]);
+    context.beginPath();
+    context.moveTo(left, y(view.jobAverage));
+    context.lineTo(right, y(view.jobAverage));
+    context.stroke();
+    context.setLineDash([]);
+  }
+
+  context.strokeStyle = lineColor;
+  context.fillStyle = lineColor;
+  context.lineWidth = 1.8;
+  context.beginPath();
+  let previous = null;
+  for (const point of view.history) {
+    if (!previous || point.segment !== previous.segment || point.timestamp_ms - previous.timestamp_ms > 20_000) {
+      context.moveTo(x(point.timestamp_ms), y(point.fps));
+    } else {
+      context.lineTo(x(point.timestamp_ms), y(point.fps));
+    }
+    previous = point;
+  }
+  context.stroke();
+  if (previous) {
+    context.beginPath();
+    context.arc(x(previous.timestamp_ms), y(previous.fps), 2.5, 0, Math.PI * 2);
+    context.fill();
+  }
 }
 
 function updateRailProgress(label, bar, fraction) {
@@ -1318,4 +1418,6 @@ async function initialize() {
   }
 }
 
+new ResizeObserver(renderEncodingSpeed).observe(speedHistory);
+setInterval(renderEncodingSpeed, 1000);
 initialize();
