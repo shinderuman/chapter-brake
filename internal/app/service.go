@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,6 +63,7 @@ type Draft struct {
 	ChapterInterval  time.Duration
 	OutputDirectory  string
 	SelectedChapters []int
+	ExcludedChapters []int
 	AudioSelections  []queue.AudioSelection
 	Subtitles        []int
 	AutoChapters     bool
@@ -70,10 +72,11 @@ type Draft struct {
 }
 
 type Preview struct {
-	Jobs          []queue.Job
-	Collisions    []string
-	Excluded      *media.ChapterRange
-	ExcludedFinal *media.ChapterRange
+	Jobs             []queue.Job
+	Collisions       []string
+	Excluded         *media.ChapterRange
+	ExcludedFinal    *media.ChapterRange
+	ExcludedChapters []int
 }
 
 func (s *Service) Analyze(ctx context.Context, input string) (Draft, error) {
@@ -153,6 +156,7 @@ func (s *Service) AnalyzeWithProgress(ctx context.Context, input string, progres
 		ChapterInterval:  chapterInterval,
 		OutputDirectory:  outputDirectory,
 		SelectedChapters: selected,
+		ExcludedChapters: []int{},
 		AudioSelections:  audio,
 		Subtitles:        []int{},
 		AutoChapters:     true,
@@ -203,16 +207,7 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 	if err := draft.Preset.Validate(); err != nil {
 		return Preview{}, err
 	}
-	finalChapter := len(draft.Media.Chapters)
-	selectedChapters := append([]int(nil), draft.SelectedChapters...)
-	if draft.ExcludeFinal {
-		if finalChapter < 2 {
-			return Preview{}, fmt.Errorf("the only chapter cannot be excluded")
-		}
-		selectedChapters = withoutChapter(selectedChapters, finalChapter)
-		finalChapter--
-	}
-	ranges, err := media.RangesFromStarts(selectedChapters, finalChapter)
+	ranges, err := draft.ChapterRanges()
 	if err != nil {
 		return Preview{}, err
 	}
@@ -270,9 +265,10 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 			return Preview{}, fmt.Errorf("stat planned output %s: %w", outputs[i], err)
 		}
 	}
-	preview := Preview{Jobs: jobs, Collisions: collisions}
-	if ranges[0].Start > 1 {
-		preview.Excluded = &media.ChapterRange{Start: 1, End: ranges[0].Start - 1}
+	preview := Preview{Jobs: jobs, Collisions: collisions, ExcludedChapters: slices.Clone(draft.ExcludedChapters)}
+	slices.Sort(preview.ExcludedChapters)
+	if first := slices.Min(draft.SelectedChapters); first > 1 {
+		preview.Excluded = &media.ChapterRange{Start: 1, End: first - 1}
 	}
 	if draft.ExcludeFinal {
 		preview.ExcludedFinal = &media.ChapterRange{
@@ -281,6 +277,23 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 		}
 	}
 	return preview, nil
+}
+
+// ChapterRanges は除外を適用した、HandBrakeCLIへ渡せる連続範囲を返す。
+func (draft Draft) ChapterRanges() ([]media.ChapterRange, error) {
+	finalChapter := len(draft.Media.Chapters)
+	selected := draft.SelectedChapters
+	excluded := slices.Clone(draft.ExcludedChapters)
+	if draft.ExcludeFinal {
+		if finalChapter < 2 {
+			return nil, fmt.Errorf("the only chapter cannot be excluded")
+		}
+		selected = withoutChapter(selected, finalChapter)
+		if !slices.Contains(excluded, finalChapter) {
+			excluded = append(excluded, finalChapter)
+		}
+	}
+	return media.RangesExcludingChapters(selected, finalChapter, excluded)
 }
 
 func withoutChapter(chapters []int, excluded int) []int {

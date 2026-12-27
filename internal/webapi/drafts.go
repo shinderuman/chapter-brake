@@ -33,6 +33,7 @@ type namingRequest struct {
 type chaptersRequest struct {
 	Interval         string `json:"interval"`
 	SelectedChapters []int  `json:"selected_chapters"`
+	ExcludedChapters []int  `json:"excluded_chapters,omitempty"`
 	ExcludeFinal     bool   `json:"exclude_final"`
 	Approximate      bool   `json:"approximate"`
 }
@@ -61,6 +62,7 @@ type draftView struct {
 	StartIndex        int                    `json:"start_index"`
 	ChapterInterval   string                 `json:"chapter_interval"`
 	SelectedChapters  []int                  `json:"selected_chapters"`
+	ExcludedChapters  []int                  `json:"excluded_chapters"`
 	AudioSelections   []queue.AudioSelection `json:"audio_selections"`
 	SelectedSubtitles []int                  `json:"selected_subtitles"`
 	AutoChapters      bool                   `json:"auto_chapters"`
@@ -101,10 +103,11 @@ type presetView struct {
 }
 
 type previewView struct {
-	Jobs          []queue.Job       `json:"jobs"`
-	Collisions    []string          `json:"collisions"`
-	Excluded      *chapterRangeView `json:"excluded,omitempty"`
-	ExcludedFinal *chapterRangeView `json:"excluded_final,omitempty"`
+	Jobs             []queue.Job       `json:"jobs"`
+	Collisions       []string          `json:"collisions"`
+	Excluded         *chapterRangeView `json:"excluded,omitempty"`
+	ExcludedFinal    *chapterRangeView `json:"excluded_final,omitempty"`
+	ExcludedChapters []int             `json:"excluded_chapters,omitempty"`
 }
 
 type chapterRangeView struct {
@@ -361,16 +364,20 @@ func (server *Server) setDraftChapters(writer http.ResponseWriter, request *http
 			return
 		}
 		selected = removeNumber(selected, finalChapter)
-		finalChapter--
 	}
-	if _, err := media.RangesFromStarts(selected, finalChapter); err != nil {
+	draft.SelectedChapters = selected
+	draft.ExcludedChapters = append([]int{}, body.ExcludedChapters...)
+	draft.ExcludeFinal = body.ExcludeFinal
+	if _, err := draft.ChapterRanges(); err != nil {
 		server.writeError(writer, http.StatusUnprocessableEntity, "invalid_chapters", "chapters", err)
 		return
 	}
 	sort.Ints(selected)
+	sort.Ints(draft.ExcludedChapters)
 	server.mu.Lock()
 	state.Draft.ChapterInterval = interval
 	state.Draft.SelectedChapters = selected
+	state.Draft.ExcludedChapters = draft.ExcludedChapters
 	state.Draft.AutoChapters = body.Approximate
 	state.Draft.TailMerged = tailMerged
 	state.Draft.ExcludeFinal = body.ExcludeFinal
@@ -536,14 +543,12 @@ func makeDraftView(id string, state *draftState) (draftView, error) {
 	}
 	outputDurations := make([]time.Duration, len(draft.Media.Chapters))
 	outputAvailable := make([]bool, len(draft.Media.Chapters))
-	finalChapter := len(draft.Media.Chapters)
-	if draft.ExcludeFinal {
-		finalChapter--
-	}
-	if len(draft.SelectedChapters) > 0 && finalChapter > 0 {
-		outputDurations, outputAvailable, err = media.OutputDurations(
-			draft.Media.Chapters, draft.Media.Duration, draft.SelectedChapters, finalChapter,
-		)
+	if len(draft.SelectedChapters) > 0 {
+		ranges, rangeErr := draft.ChapterRanges()
+		if rangeErr != nil {
+			return draftView{}, rangeErr
+		}
+		outputDurations, outputAvailable, err = media.OutputDurationsForRanges(draft.Media.Chapters, draft.Media.Duration, ranges)
 		if err != nil {
 			return draftView{}, err
 		}
@@ -580,6 +585,7 @@ func makeDraftView(id string, state *draftState) (draftView, error) {
 		Base: draft.Base, StartIndex: draft.StartIndex,
 		ChapterInterval:   media.FormatChapterInterval(draft.ChapterInterval),
 		SelectedChapters:  append([]int{}, draft.SelectedChapters...),
+		ExcludedChapters:  append([]int{}, draft.ExcludedChapters...),
 		AudioSelections:   append([]queue.AudioSelection{}, draft.AudioSelections...),
 		SelectedSubtitles: append([]int{}, draft.Subtitles...),
 		AutoChapters:      draft.AutoChapters, TailMerged: draft.TailMerged, ExcludeFinal: draft.ExcludeFinal,
@@ -606,8 +612,9 @@ func viewPreset(preset handbrake.Preset) presetView {
 
 func viewPreview(preview app.Preview) *previewView {
 	view := &previewView{
-		Jobs:       append([]queue.Job{}, preview.Jobs...),
-		Collisions: append([]string{}, preview.Collisions...),
+		Jobs:             append([]queue.Job{}, preview.Jobs...),
+		Collisions:       append([]string{}, preview.Collisions...),
+		ExcludedChapters: append([]int{}, preview.ExcludedChapters...),
 	}
 	if preview.Excluded != nil {
 		view.Excluded = &chapterRangeView{Start: preview.Excluded.Start, End: preview.Excluded.End}

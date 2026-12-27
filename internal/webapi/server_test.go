@@ -305,6 +305,61 @@ func TestDraftWorkflowAndQueueOperations(t *testing.T) {
 	_ = response.Body.Close()
 }
 
+func TestDraftChapterExclusions(t *testing.T) {
+	handler, _, _, input := testHandler(t)
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	response := requestJSON(t, httpServer.URL, http.MethodPost, "/api/drafts", map[string]any{"input": input})
+	assertStatus(t, response, http.StatusCreated)
+	var draft draftView
+	decodeResponse(t, response, &draft)
+	path := "/api/drafts/" + draft.ID
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/chapters", chaptersRequest{
+		Interval: "10:00", SelectedChapters: []int{1, 4}, ExcludedChapters: []int{2},
+	})
+	assertStatus(t, response, http.StatusOK)
+	draft = draftView{}
+	decodeResponse(t, response, &draft)
+	if len(draft.ExcludedChapters) != 1 || draft.ExcludedChapters[0] != 2 {
+		t.Fatalf("excluded = %v", draft.ExcludedChapters)
+	}
+	for i, chapter := range draft.Chapters {
+		if i == 1 {
+			if chapter.OutputDurationSeconds != nil {
+				t.Fatalf("excluded duration = %v", chapter.OutputDurationSeconds)
+			}
+		} else if chapter.OutputDurationSeconds == nil || *chapter.OutputDurationSeconds != 600 {
+			t.Fatalf("chapter %d duration = %v", i+1, chapter.OutputDurationSeconds)
+		}
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/chapters", chaptersRequest{
+		Interval: "10:00", SelectedChapters: []int{1}, ExcludedChapters: []int{1, 2, 3, 4},
+	})
+	assertStatus(t, response, http.StatusUnprocessableEntity)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodGet, path, nil)
+	decodeResponse(t, response, &draft)
+	if len(draft.ExcludedChapters) != 1 || draft.ExcludedChapters[0] != 2 {
+		t.Fatalf("rejected update changed exclusions: %v", draft.ExcludedChapters)
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/preset", presetRequest{Name: "My MKV", Source: "curated"})
+	assertStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path+"/preview", map[string]any{})
+	assertStatus(t, response, http.StatusOK)
+	draft = draftView{}
+	decodeResponse(t, response, &draft)
+	if draft.Preview == nil || len(draft.Preview.Jobs) != 3 || len(draft.Preview.ExcludedChapters) != 1 {
+		t.Fatalf("preview = %#v", draft.Preview)
+	}
+	for i, number := range []int{1, 3, 4} {
+		job := draft.Preview.Jobs[i]
+		if job.ChapterStart != number || job.ChapterEnd != number {
+			t.Fatalf("job = %#v", job)
+		}
+	}
+}
+
 func TestQueueControlAndStructuredErrors(t *testing.T) {
 	handler, _, controller, _ := testHandler(t)
 	httpServer := httptest.NewServer(handler)

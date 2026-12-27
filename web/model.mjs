@@ -71,19 +71,33 @@ export function audioSummary(job) {
   ).join(", ");
 }
 
-export function chapterOutputDurations(chapters, totalSeconds, selectedChapters, excludeFinal) {
-  const items = normalizeArray(chapters);
-  if (items.length === 0) return new Map();
-  const finalChapter = items.length - (excludeFinal ? 1 : 0);
+export function chapterOutputRanges(chapterCount, selectedChapters, excludeFinal, excludedChapters = []) {
+  const finalChapter = chapterCount - (excludeFinal ? 1 : 0);
   const starts = [...new Set(normalizeArray(selectedChapters))]
     .filter(number => Number.isInteger(number) && number >= 1 && number <= finalChapter)
     .sort((left, right) => left - right);
-  const outputEnd = excludeFinal ? items.at(-1).start_seconds : totalSeconds;
-  return new Map(starts.map((number, index) => {
-    const start = items[number - 1].start_seconds;
-    const next = starts[index + 1];
-    const end = next ? items[next - 1].start_seconds : outputEnd;
-    return [number, Math.max(0, end - start)];
+  const excluded = new Set(normalizeArray(excludedChapters));
+  const ranges = [];
+  starts.forEach((number, index) => {
+    const end = (starts[index + 1] ?? finalChapter + 1) - 1;
+    let start = number;
+    for (let chapter = number; chapter <= end; chapter++) {
+      if (!excluded.has(chapter)) continue;
+      if (start < chapter) ranges.push({ start, end: chapter - 1 });
+      start = chapter + 1;
+    }
+    if (start <= end) ranges.push({ start, end });
+  });
+  return ranges;
+}
+
+export function chapterOutputDurations(chapters, totalSeconds, selectedChapters, excludeFinal, excludedChapters = []) {
+  const items = normalizeArray(chapters);
+  const ranges = chapterOutputRanges(items.length, selectedChapters, excludeFinal, excludedChapters);
+  return new Map(ranges.map(range => {
+    const start = items[range.start - 1].start_seconds;
+    const end = items[range.end]?.start_seconds ?? totalSeconds;
+    return [range.start, Math.max(0, end - start)];
   }));
 }
 

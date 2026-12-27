@@ -208,6 +208,44 @@ func RangesFromStarts(selected []int, finalChapter int) ([]ChapterRange, error) 
 	return ranges, nil
 }
 
+// RangesExcludingChapters は開始位置で分けた範囲から除外チャプターを取り除く。
+func RangesExcludingChapters(selected []int, finalChapter int, excluded []int) ([]ChapterRange, error) {
+	ranges, err := RangesFromStarts(selected, finalChapter)
+	if err != nil {
+		return nil, err
+	}
+	exclusions := make(map[int]struct{}, len(excluded))
+	for _, chapter := range excluded {
+		if chapter < 1 || chapter > finalChapter {
+			return nil, fmt.Errorf("excluded chapter %d is outside 1-%d", chapter, finalChapter)
+		}
+		if _, exists := exclusions[chapter]; exists {
+			return nil, fmt.Errorf("excluded chapter %d is duplicated", chapter)
+		}
+		exclusions[chapter] = struct{}{}
+	}
+	result := make([]ChapterRange, 0, len(ranges))
+	for _, current := range ranges {
+		start := current.Start
+		for chapter := current.Start; chapter <= current.End; chapter++ {
+			if _, excluded := exclusions[chapter]; !excluded {
+				continue
+			}
+			if start < chapter {
+				result = append(result, ChapterRange{Start: start, End: chapter - 1})
+			}
+			start = chapter + 1
+		}
+		if start <= current.End {
+			result = append(result, ChapterRange{Start: start, End: current.End})
+		}
+	}
+	if len(result) == 0 {
+		return nil, fmt.Errorf("at least one non-excluded chapter is required")
+	}
+	return result, nil
+}
+
 func ChapterDurations(chapters []Chapter, total time.Duration) ([]time.Duration, error) {
 	if err := ValidateChapters(chapters); err != nil {
 		return nil, err
@@ -236,6 +274,11 @@ func OutputDurations(chapters []Chapter, total time.Duration, selected []int, fi
 	if err != nil {
 		return nil, nil, err
 	}
+	return OutputDurationsForRanges(chapters, total, ranges)
+}
+
+// OutputDurationsForRanges は実際に出力する範囲の開始行へ参考時間を設定する。
+func OutputDurationsForRanges(chapters []Chapter, total time.Duration, ranges []ChapterRange) ([]time.Duration, []bool, error) {
 	durations := make([]time.Duration, len(chapters))
 	available := make([]bool, len(chapters))
 	for _, chapterRange := range ranges {

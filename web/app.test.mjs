@@ -88,6 +88,13 @@ test("chapter checkbox changes refresh output totals immediately", () => {
   assert.match(appSource, /input\[name="exclude_final"\][\s\S]*?refreshChapterOutputDurations/);
 });
 
+test("chapter row clicks toggle exclusion independently of the start selection", () => {
+  assert.match(appSource, /chapterRow && !event.target.closest/);
+  assert.match(appSource, /exclusion.checked = !exclusion.checked/);
+  assert.match(appSource, /excluded_chapters: selectedChapterExclusions\(form\)/);
+  assert.match(appSource, /classList.toggle\("excluded-chapter"/);
+});
+
 test("every audio track offers high, standard, and unselected states", () => {
   assert.match(appSource, /select name="track" data-track="\$\{track\.number\}"/);
   assert.match(appSource, />高音質<\/option>/);

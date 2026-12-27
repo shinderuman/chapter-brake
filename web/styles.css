@@ -391,6 +391,9 @@ tr:last-child td { border-bottom: 0; }
 td:last-child { width: 100%; white-space: normal; }
 td.mono, th.mono { font-family: ui-monospace, "SFMono-Regular", monospace; }
 tr.selected-output { background: rgb(231 255 70 / 5%); }
+#chapters-form tbody tr[data-chapter] { cursor: pointer; }
+tr.excluded-chapter { background: rgb(255 111 115 / 9%); color: var(--muted); }
+tr.excluded-chapter input[name="exclude_chapter"] { accent-color: var(--red); }
 
 .notice {
   margin: 18px 0;

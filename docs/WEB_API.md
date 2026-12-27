@@ -97,7 +97,7 @@ output directory may be absent and is created when a queued job starts.
 | `DELETE` | `/api/drafts/{id}` | Discard a draft |
 | `PUT` | `/api/drafts/{id}/preset` | Select curated/exported or standard preset |
 | `PUT` | `/api/drafts/{id}/naming` | Set output base name and starting number |
-| `PUT` | `/api/drafts/{id}/chapters` | Set or recalculate chapter starts |
+| `PUT` | `/api/drafts/{id}/chapters` | Set or recalculate chapter starts and exclusions |
 | `PUT` | `/api/drafts/{id}/audio` | Select input audio tracks |
 | `PUT` | `/api/drafts/{id}/subtitles` | Select soft subtitle tracks |
 | `POST` | `/api/drafts/{id}/preview` | Validate and produce immutable queue jobs |
@@ -138,14 +138,17 @@ Chapters:
 {
   "interval":"23:40",
   "selected_chapters":[1,7,13,19],
+  "excluded_chapters":[2,8],
   "exclude_final":false,
   "approximate":false
 }
 ```
 
 When `approximate` is true, the server ignores `selected_chapters` and runs the
-existing nearest-chapter and tail-merge algorithm. Encoding jobs continue to
-store chapter-number ranges only.
+existing nearest-chapter and tail-merge algorithm. Optional `excluded_chapters`
+contains individual chapter numbers; each selected range is split at excluded
+chapters. The draft and preview expose these exclusions. At least one output
+range must remain. Encoding jobs continue to store chapter-number ranges only.
 
 Audio and subtitles:
 

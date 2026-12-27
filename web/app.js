@@ -19,7 +19,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=753dbb4";
+} from "./model.mjs?v=c6e5688";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -675,8 +675,10 @@ async function submitNaming(form) {
 
 function renderChapters() {
   const selected = new Set(normalizeArray(state.draft.selected_chapters));
+  const excluded = new Set(normalizeArray(state.draft.excluded_chapters));
+  if (state.draft.exclude_final) excluded.add(state.draft.chapters.at(-1)?.number);
   main.innerHTML = `
-    ${pageHeader("STEP 04", "チャプター開始位置", "チェックしたチャプターを各出力の開始位置として使います。")}
+    ${pageHeader("STEP 04", "チャプター開始位置", "開始位置をチェックし、除外するチャプターは行または除外チェックを押してください。")}
     <form id="chapters-form">
       <div class="panel">
         <div class="form-grid">
@@ -695,11 +697,12 @@ function renderChapters() {
       </label>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>選択</th><th class="mono">番号</th><th class="mono">開始</th><th class="mono">単体</th><th class="mono">出力合計</th><th>タイトル</th></tr></thead>
+          <thead><tr><th>選択</th><th>除外</th><th class="mono">番号</th><th class="mono">開始</th><th class="mono">単体</th><th class="mono">出力合計</th><th>タイトル</th></tr></thead>
           <tbody>
             ${state.draft.chapters.map(chapter => `
-              <tr data-chapter="${chapter.number}" class="${selected.has(chapter.number) ? "selected-output" : ""}">
+              <tr data-chapter="${chapter.number}" class="${chapter.output_duration_seconds != null ? "selected-output" : ""} ${excluded.has(chapter.number) ? "excluded-chapter" : ""}">
                 <td><input aria-label="Chapter ${chapter.number}を出力開始位置にする" type="checkbox" name="chapter" value="${chapter.number}" ${selected.has(chapter.number) ? "checked" : ""}></td>
+                <td><input aria-label="Chapter ${chapter.number}を除外する" type="checkbox" name="exclude_chapter" value="${chapter.number}" ${excluded.has(chapter.number) ? "checked" : ""}></td>
                 <td class="mono">${String(chapter.number).padStart(3, "0")}</td>
                 <td class="mono">${formatDuration(chapter.start_seconds)}</td>
                 <td class="mono">${formatDuration(chapter.duration_seconds)}</td>
@@ -723,9 +726,17 @@ function chapterPayload(form, approximate = false) {
   return {
     interval: form.elements.interval.value,
     selected_chapters: selected,
+    excluded_chapters: selectedChapterExclusions(form),
     exclude_final: form.elements.exclude_final.checked,
     approximate,
   };
+}
+
+function selectedChapterExclusions(form) {
+  const finalChapter = state.draft.chapters.at(-1)?.number;
+  return [...form.querySelectorAll('input[name="exclude_chapter"]:checked')]
+    .map(input => Number(input.value))
+    .filter(number => !form.elements.exclude_final.checked || number !== finalChapter);
 }
 
 function refreshChapterOutputDurations(form) {
@@ -736,13 +747,18 @@ function refreshChapterOutputDurations(form) {
     if (finalInput) finalInput.checked = false;
   }
   const selected = [...form.querySelectorAll('input[name="chapter"]:checked')].map(input => Number(input.value));
+  const excludedChapters = selectedChapterExclusions(form);
+  const excluded = new Set(excludedChapters);
+  if (excludeFinal) excluded.add(finalChapter);
   const durations = chapterOutputDurations(
     state.draft.chapters,
     state.draft.duration_seconds,
     selected,
     excludeFinal,
+    excludedChapters,
   );
   state.draft.selected_chapters = selected;
+  state.draft.excluded_chapters = excludedChapters;
   state.draft.exclude_final = excludeFinal;
   state.draft.auto_chapters = false;
   state.draft.tail_merged = false;
@@ -751,10 +767,19 @@ function refreshChapterOutputDurations(form) {
     chapter.output_duration_seconds = durations.get(chapter.number) ?? null;
     const row = form.querySelector(`tr[data-chapter="${chapter.number}"]`);
     row?.classList.toggle("selected-output", durations.has(chapter.number));
+    row?.classList.toggle("excluded-chapter", excluded.has(chapter.number));
     const output = row?.querySelector("[data-output-duration]");
     if (output) output.textContent = durations.has(chapter.number) ? formatDuration(durations.get(chapter.number)) : "—";
   });
   document.querySelector("#tail-merged-notice")?.remove();
+}
+
+function changeChapterExclusion(input) {
+  const form = input.form;
+  if (Number(input.value) === state.draft.chapters.at(-1)?.number) {
+    form.elements.exclude_final.checked = input.checked;
+  }
+  refreshChapterOutputDurations(form);
 }
 
 async function updateChapters(form, approximate, next = false) {
@@ -853,6 +878,7 @@ function renderPreview() {
     </div>
     ${preview.excluded ? `<div class="notice warning">先頭のChapter ${preview.excluded.start}–${preview.excluded.end}は出力されません。</div>` : ""}
     ${preview.excluded_final ? `<div class="notice warning">末尾のChapter ${preview.excluded_final.start}は出力されません。</div>` : ""}
+    ${preview.excluded_chapters?.length ? `<div class="notice warning">除外チャプター ${escapeHTML(preview.excluded_chapters.join(", "))}</div>` : ""}
     <div class="table-wrap">
       <table>
         <thead><tr><th>出力</th><th>Chapter</th><th>参考時間</th><th>入力音声</th><th>字幕</th></tr></thead>
@@ -1107,6 +1133,13 @@ function connectEvents() {
 }
 
 document.addEventListener("click", async event => {
+  const chapterRow = event.target.closest("#chapters-form tr[data-chapter]");
+  if (chapterRow && !event.target.closest("input, label, button, a, select, textarea")) {
+    const exclusion = chapterRow.querySelector('input[name="exclude_chapter"]');
+    exclusion.checked = !exclusion.checked;
+    changeChapterExclusion(exclusion);
+    return;
+  }
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const { action, path, name, source, id, direction, enabled, value } = target.dataset;
@@ -1148,6 +1181,7 @@ document.addEventListener("click", async event => {
       case "approximate-chapters": await updateChapters(document.querySelector("#chapters-form"), true); break;
       case "clear-chapters":
         document.querySelectorAll('input[name="chapter"]').forEach(input => { input.checked = false; });
+        refreshChapterOutputDurations(document.querySelector("#chapters-form"));
         break;
       case "add-queue": await addToQueue(); break;
       case "show-job": openJobDialog(id); break;
@@ -1216,10 +1250,18 @@ document.addEventListener("change", event => {
     const last = state.draft.chapters.at(-1)?.number;
     if (Number(event.target.value) === last && event.target.checked) {
       document.querySelector('input[name="exclude_final"]').checked = false;
+      const exclusion = event.target.form.querySelector(`input[name="exclude_chapter"][value="${last}"]`);
+      if (exclusion) exclusion.checked = false;
     }
     refreshChapterOutputDurations(event.target.form);
   }
+  if (event.target.matches('#chapters-form input[name="exclude_chapter"]')) {
+    changeChapterExclusion(event.target);
+  }
   if (event.target.matches('#chapters-form input[name="exclude_final"]')) {
+    const last = state.draft.chapters.at(-1)?.number;
+    const exclusion = event.target.form.querySelector(`input[name="exclude_chapter"][value="${last}"]`);
+    if (exclusion) exclusion.checked = event.target.checked;
     refreshChapterOutputDurations(event.target.form);
   }
 });

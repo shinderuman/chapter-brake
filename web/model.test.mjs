@@ -7,6 +7,7 @@ import {
   audioSummary,
   canDeleteJob,
   chapterOutputDurations,
+  chapterOutputRanges,
   createAnalysisID,
   deletableQueueJobIDs,
   fileSize,
@@ -148,6 +149,14 @@ test("chapter output durations follow the current checkbox selection", () => {
   ];
   assert.deepEqual([...chapterOutputDurations(chapters, 600, [1, 3], false)], [[1, 300], [3, 300]]);
   assert.deepEqual([...chapterOutputDurations(chapters, 600, [1, 2, 4], true)], [[1, 120], [2, 420]]);
+});
+
+test("chapter exclusions split ranges while retaining manually selected boundaries", () => {
+  assert.deepEqual(chapterOutputRanges(21, [1, 8, 15], false, [1, 8, 15]), [{start: 2, end: 7}, {start: 9, end: 14}, {start: 16, end: 21}]);
+  assert.deepEqual(chapterOutputRanges(21, [1, 16], false, [4]), [{start: 1, end: 3}, {start: 5, end: 15}, {start: 16, end: 21}]);
+  assert.deepEqual(chapterOutputRanges(2, [1], true, [1]), []);
+  const chapters = Array.from({length: 21}, (_, i) => ({number: i + 1, start_seconds: i * 60}));
+  assert.deepEqual([...chapterOutputDurations(chapters, 1260, [1, 8, 15], false, [1, 8, 15])], [[2, 360], [9, 360], [16, 360]]);
 });
 
 test("audio summary supports selected and no-audio jobs", () => {

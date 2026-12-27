@@ -329,6 +329,39 @@ func TestBuildAndAddPreview(t *testing.T) {
 	}
 }
 
+func TestBuildPreviewWithChapterExclusions(t *testing.T) {
+	service, draft, store := testService(t)
+	draft.Media.Chapters = make([]media.Chapter, 21)
+	for i := range draft.Media.Chapters {
+		draft.Media.Chapters[i] = media.Chapter{Number: i + 1, Start: time.Duration(i) * time.Minute}
+	}
+	draft.Media.Duration = 21 * time.Minute
+	draft.Preset = handbrake.CuratedPresets()[1]
+	draft.SelectedChapters = []int{1, 8, 15}
+	draft.ExcludedChapters = []int{1, 8, 15}
+	draft.StartIndex = 1
+	preview, err := service.BuildPreview(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Jobs) != 3 || preview.Excluded != nil || !reflect.DeepEqual(preview.ExcludedChapters, draft.ExcludedChapters) {
+		t.Fatalf("preview = %#v", preview)
+	}
+	want := []media.ChapterRange{{Start: 2, End: 7}, {Start: 9, End: 14}, {Start: 16, End: 21}}
+	names := []string{"番組_01.mkv", "番組_02.mkv", "番組_03.mkv"}
+	for i, job := range preview.Jobs {
+		if job.ChapterStart != want[i].Start || job.ChapterEnd != want[i].End || job.DurationSeconds != 360 || filepath.Base(job.Output) != names[i] {
+			t.Fatalf("job %d = %#v", i, job)
+		}
+	}
+	if err := service.AddPreview(preview, false); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(store.q.Jobs, preview.Jobs) {
+		t.Fatal("queued ranges differ from the preview")
+	}
+}
+
 func TestAddPreviewDoesNotCreateOutputDirectory(t *testing.T) {
 	service, draft, store := testService(t)
 	draft.Preset = handbrake.CuratedPresets()[1]

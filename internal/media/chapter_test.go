@@ -86,6 +86,35 @@ func TestRangesFromStarts(t *testing.T) {
 	}
 }
 
+func TestRangesExcludingChapters(t *testing.T) {
+	tests := []struct {
+		name               string
+		selected, excluded []int
+		want               []ChapterRange
+	}{
+		{"excluded starts", []int{1, 8, 15}, []int{1, 8, 15}, []ChapterRange{{2, 7}, {9, 14}, {16, 21}}},
+		{"interior gap and adjacent boundary", []int{1, 16}, []int{4}, []ChapterRange{{1, 3}, {5, 15}, {16, 21}}},
+		{"consecutive gaps", []int{1, 4}, []int{2, 3, 4, 21}, []ChapterRange{{1, 1}, {5, 20}}},
+		{"all excluded", []int{20}, []int{20, 21}, nil},
+		{"duplicate exclusion", []int{1}, []int{4, 4}, nil},
+		{"invalid exclusion", []int{1}, []int{22}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RangesExcludingChapters(tt.selected, 21, tt.excluded)
+			if tt.want == nil {
+				if err == nil {
+					t.Fatal("expected invalid exclusions to fail")
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("ranges = %v, error = %v, want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestApproximateStarts(t *testing.T) {
 	minute := time.Minute
 	tests := []struct {
