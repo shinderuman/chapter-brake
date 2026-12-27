@@ -8,18 +8,20 @@ import {
   deletableQueueJobIDs,
   fileSize,
   formatDuration,
+  formatProgress,
   moveFolderInOrder,
   normalizeArray,
   outputName,
   progressPercent,
   queueJobState,
   queuePosition,
+  queueProgress,
   registeredInputDirectories,
   runtimeLabel,
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=b039a3a";
+} from "./model.mjs?v=4df61d3";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -45,6 +47,8 @@ const clearCompleted = document.querySelector("#clear-completed");
 const queueBulkControls = document.querySelector("#queue-bulk-controls");
 const queueSelectAll = document.querySelector("#queue-select-all");
 const deleteSelectedButton = document.querySelector("#delete-selected-jobs");
+const currentProgress = document.querySelector("#current-progress");
+const totalProgress = document.querySelector("#queue-progress");
 const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
 
@@ -202,6 +206,11 @@ function render() {
 function renderHeader() {
   const label = runtimeLabel(state.runtime);
   const now = performance.now();
+  const progress = queueProgress(state.queue, state.runtime);
+  const currentProgressText = formatProgress(progress.current);
+  const totalProgressText = formatProgress(progress.total);
+  if (currentProgress.textContent !== currentProgressText) currentProgress.textContent = currentProgressText;
+  if (totalProgress.textContent !== totalProgressText) totalProgress.textContent = totalProgressText;
   displayedQueueETA = updateQueueETA(displayedQueueETA, state.runtime, normalizeArray(state.queue?.jobs), now);
   displayedCurrentETA = updateCurrentETA(displayedCurrentETA, state.runtime, now);
   if (globalStatus.textContent !== label) globalStatus.textContent = label;
@@ -305,7 +314,7 @@ function renderQueueRow(job, index, runtime, completed = false) {
   const status = completed ? "完了" : queueJobState(job, runtime);
   const current = !completed && runtime?.current?.job_id === job.id;
   const rowClass = completed ? "completed not-draggable" : current ? "current not-draggable" : "";
-  const progress = current ? progressPercent(runtime.current.progress) : 0;
+  const progress = current ? progressPercent(queueProgress(state.queue, runtime).current) : 0;
   const directControls = completed ? "" : current ? currentControls(runtime, true) : waitingControls(job, runtime, true);
   return `
     <article class="queue-mini ${rowClass}" data-job-id="${escapeHTML(job.id)}">
@@ -340,7 +349,7 @@ function updateQueueProgress(runtime) {
     .find(item => item.dataset.jobId === runtime.current.job_id);
   const progress = current?.querySelector(".queue-progress");
   if (!progress) return;
-  const percent = progressPercent(runtime.current.progress);
+  const percent = progressPercent(queueProgress(state.queue, runtime).current);
   progress.value = percent;
   progress.textContent = `${percent}%`;
   progress.setAttribute("aria-label", `進捗 ${percent}%`);

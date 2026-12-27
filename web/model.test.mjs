@@ -12,12 +12,14 @@ import {
   deletableQueueJobIDs,
   fileSize,
   formatDuration,
+  formatProgress,
   moveFolderInOrder,
   normalizeArray,
   outputName,
   progressPercent,
   queueJobState,
   queuePosition,
+  queueProgress,
   registeredInputDirectories,
   runtimeLabel,
   settingsPayload,
@@ -76,6 +78,42 @@ test("duration and file-size formatting", () => {
   assert.equal(progressPercent(-1), 0);
   assert.equal(progressPercent(0.7459), 75);
   assert.equal(progressPercent(2), 100);
+});
+
+test("current and total progress include completed durations and the active fraction", () => {
+  const queue = {
+    completed: [{ id: "done", duration_seconds: 200 }],
+    jobs: [{ id: "active", duration_seconds: 400 }, { id: "waiting", duration_seconds: 200 }],
+  };
+  const runtime = { running: true, current: { job_id: "active", stage: "handbrake", progress: 0.5 } };
+  assert.deepEqual(queueProgress(queue, runtime), { current: 0.5, total: 0.5 });
+  assert.deepEqual(queueProgress(queue, { ...runtime, current: { ...runtime.current, encoding_paused: true } }), { current: 0.5, total: 0.5 });
+  assert.deepEqual(queueProgress(queue, { running: false, queue_paused: true }), { current: null, total: 0.25 });
+  assert.deepEqual(queueProgress({ ...queue, completed: [] }, runtime), { current: 0.5, total: 1 / 3 });
+  assert.deepEqual(queueProgress({ ...queue, jobs: [queue.jobs[0]] }, runtime), { current: 0.5, total: 2 / 3 });
+  assert.deepEqual(queueProgress(queue, { ...runtime, current: { ...runtime.current, job_id: "done" } }), { current: null, total: 0.25 });
+});
+
+test("queue progress falls back to job counts for legacy durations", () => {
+  const queue = { jobs: [{ id: "active", duration_seconds: 1200 }, { id: "legacy" }], completed: [{ id: "done", duration_seconds: 600 }] };
+  const runtime = { running: true, current: { job_id: "active", stage: "handbrake", progress: 0.5 } };
+  assert.deepEqual(queueProgress(queue, runtime), { current: 0.5, total: 0.5 });
+  assert.deepEqual(queueProgress({ jobs: [] }, null), { current: null, total: null });
+  assert.deepEqual(queueProgress({ jobs: queue.jobs }, null), { current: null, total: 0 });
+});
+
+test("postprocessing preserves current progress and total reaches 100 only on completion", () => {
+  const job = { id: "active", duration_seconds: 100 };
+  const queue = { jobs: [job] };
+  const runtime = { running: true, current: { job_id: "active", stage: "ffprobe-before", progress: 0 } };
+  assert.deepEqual(queueProgress(queue, runtime), { current: 1, total: 0.999 });
+  assert.deepEqual(queueProgress(queue, { ...runtime, current: { ...runtime.current, stage: "verify" } }), { current: 1, total: 0.999 });
+  assert.deepEqual(queueProgress({ jobs: [], completed: [job] }, runtime), { current: null, total: 1 });
+  assert.deepEqual(queueProgress(queue, { ...runtime, current: { ...runtime.current, stage: "validate" } }), { current: 0, total: 0 });
+  assert.equal(formatProgress(null), "—");
+  assert.equal(formatProgress(0.005), "0.5%");
+  assert.equal(formatProgress(0.99999), "99.9%");
+  assert.equal(formatProgress(1), "100.0%");
 });
 
 test("queue ETA changes at most every 30 seconds during continuous progress", () => {

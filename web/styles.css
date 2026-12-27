@@ -158,6 +158,7 @@ select:focus-visible {
 .rail-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
 .rail-header h2 { margin: 3px 0 0; font-size: 18px; }
 .rail-metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.rail-metric-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .rail-eta { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rail-eta strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .rail-count { display: grid; min-width: 28px; height: 28px; place-items: center; border-radius: 999px; background: var(--panel-soft); color: var(--muted); font: 700 12px ui-monospace, monospace; }

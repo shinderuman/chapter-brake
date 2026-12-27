@@ -24,6 +24,15 @@ test("current and total ETA are shown beside the queue count", () => {
   assert.match(appSource, /queueETA\.textContent = queueText/);
 });
 
+test("visible current and total percentages update with the queue header", () => {
+  assert.match(indexSource, /単体進捗 <strong id="current-progress">/);
+  assert.match(indexSource, /全体進捗 <strong id="queue-progress">/);
+  assert.match(appSource, /const progress = queueProgress\(state.queue, state.runtime\)/);
+  assert.match(appSource, /currentProgress.textContent = currentProgressText/);
+  assert.match(appSource, /totalProgress.textContent = totalProgressText/);
+  assert.match(appSource, /function renderQueueState\(\) \{\s*renderHeader\(\)/);
+});
+
 test("analysis busy state reports determinate progress", () => {
   assert.match(appSource, /<progress class="busy-progress"[^>]*max="100" value="0">0%<\/progress>/);
   assert.match(appSource, /"入力を解析中…", true/);

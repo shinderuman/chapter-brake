@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=b039a3a">
+  <link rel="stylesheet" href="./styles.css?v=4df61d3">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=b039a3a"></script>
+  <script type="module" src="./app.js?v=4df61d3"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -39,8 +39,14 @@
             <h2>実行キュー</h2>
           </div>
           <div class="rail-metrics">
-            <span class="rail-eta">単体ETA <strong id="current-eta">—</strong></span>
-            <span class="rail-eta">全体ETA <strong id="queue-eta">—</strong></span>
+            <span class="rail-metric-group">
+              <span class="rail-eta">単体進捗 <strong id="current-progress">—</strong></span>
+              <span class="rail-eta">単体ETA <strong id="current-eta">—</strong></span>
+            </span>
+            <span class="rail-metric-group">
+              <span class="rail-eta" title="完了済みと実行中の進捗を動画時間で集計。時間不明のジョブがある場合は件数換算">全体進捗 <strong id="queue-progress">—</strong></span>
+              <span class="rail-eta">全体ETA <strong id="queue-eta">—</strong></span>
+            </span>
             <span class="rail-eta">残り <strong id="queue-count" class="rail-count">0</strong></span>
             <span class="rail-eta">完了 <strong id="completed-count" class="rail-count">0</strong></span>
             <button id="clear-completed" class="button tiny secondary" type="button" data-action="clear-completed" disabled>完了をクリア</button>

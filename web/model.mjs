@@ -54,6 +54,40 @@ export function progressPercent(value) {
   return Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100);
 }
 
+// エンコード後のタイトル設定・検証中も、エンコード済みの進捗を維持する。
+const encodedStages = new Set([
+  "ffprobe-before", "derive-title", "mkvpropedit", "ffmpeg-metadata", "title",
+  "ffprobe-after", "verify", "remove-encode-temp", "publish", "sync-output-directory", "close-log",
+]);
+
+export function queueProgress(queue, runtime) {
+  const pending = normalizeArray(queue?.jobs);
+  const completed = normalizeArray(queue?.completed);
+  const currentJob = runtime?.running && pending.find(job => job.id === runtime.current?.job_id);
+  const current = currentJob
+    ? (encodedStages.has(runtime.current.stage) ? 1 : Math.max(0, Math.min(1, Number(runtime.current.progress) || 0)))
+    : null;
+
+  const jobs = [...completed, ...pending];
+  if (jobs.length === 0) return { current, total: null };
+  if (pending.length === 0) return { current, total: 1 };
+
+  // 旧ジョブの参考時間が不明な場合は全件を同じ重みで計算する。
+  const knownDurations = jobs.every(job => Number.isFinite(job.duration_seconds) && job.duration_seconds > 0);
+  const weight = job => knownDurations ? job.duration_seconds : 1;
+  const totalWeight = jobs.reduce((sum, job) => sum + weight(job), 0);
+  const completedWeight = completed.reduce((sum, job) => sum + weight(job), 0);
+  const currentWeight = currentJob ? weight(currentJob) * current : 0;
+  const total = (completedWeight + currentWeight) / totalWeight;
+  return { current, total: Math.min(total, 0.999) };
+}
+
+export function formatProgress(fraction) {
+  if (fraction == null) return "—";
+  const percent = Math.round(fraction * 1000) / 10;
+  return `${Math.min(percent, fraction < 1 ? 99.9 : 100).toFixed(1)}%`;
+}
+
 export function createAnalysisID(cryptoSource = globalThis.crypto) {
   if (!cryptoSource?.getRandomValues) {
     throw new Error("このブラウザでは解析IDを生成できません");
