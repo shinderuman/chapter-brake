@@ -127,6 +127,16 @@ export function advanceFolderGroup(group, startIndex, addedCount) {
   };
 }
 
+export function registeredInputDirectories(queue) {
+  const directories = new Set();
+  for (const job of [...normalizeArray(queue?.jobs), ...normalizeArray(queue?.completed)]) {
+    if (typeof job.input !== "string" || !job.input.startsWith("/")) continue;
+    const separator = job.input.lastIndexOf("/");
+    directories.add(job.input.slice(0, separator) || "/");
+  }
+  return directories;
+}
+
 export function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
 }

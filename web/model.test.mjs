@@ -16,6 +16,7 @@ import {
   progressPercent,
   queueJobState,
   queuePosition,
+  registeredInputDirectories,
   runtimeLabel,
   settingsPayload,
   updateCurrentETA,
@@ -42,6 +43,17 @@ test("folder group advances only one folder and carries the actual registered ou
   assert.equal(second.directory, "/input/別名");
   assert.equal(second.group.nextIndex, 5);
   assert.deepEqual(advanceFolderGroup(second.group, 5, 2), { group: null, directory: "/input" });
+});
+
+test("registered directory markers follow pending and retained completed jobs", () => {
+  const queue = {
+    jobs: [{ input: "/input/A 下/source.mkv" }, { input: "/input/A 下/source.mkv" }],
+    completed: [{ input: "/input/A 上/source.mkv" }, { input: "/input/A 下/source.mkv" }],
+  };
+  assert.deepEqual([...registeredInputDirectories(queue)], ["/input/A 下", "/input/A 上"]);
+  assert.deepEqual([...registeredInputDirectories({ ...queue, completed: [] })], ["/input/A 下"]);
+  assert.deepEqual([...registeredInputDirectories({ jobs: [], completed: queue.completed })], ["/input/A 上", "/input/A 下"]);
+  assert.deepEqual([...registeredInputDirectories({ jobs: [] })], []);
 });
 
 test("duration and file-size formatting", () => {

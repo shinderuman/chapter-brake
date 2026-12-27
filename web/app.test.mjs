@@ -72,6 +72,15 @@ test("group naming is initialized before preset calculation and advances after s
   assert.match(appSource, /state\.group = next\.group;\s*directory = next\.directory/);
 });
 
+test("registered folder badges follow queue updates without replacing the file list", () => {
+  assert.match(appSource, /const isFolder = entry\.IsDir && entry\.Name !== "\.\.\/"/);
+  assert.match(appSource, /const registered = isFolder && registeredDirectories\.has\(entry\.Path\)/);
+  assert.match(appSource, /folder-registered-badge[\s\S]*?登録済み/);
+  assert.match(appSource, /function updateRegisteredFolderMarkers\(\)[\s\S]*?registeredInputDirectories\(state\.queue\)[\s\S]*?folder\.classList\.toggle/);
+  assert.match(appSource, /function renderQueueState\(\)[\s\S]*?updateRegisteredFolderMarkers\(\)/);
+  assert.match(appSource, /source\.addEventListener\("snapshot",[\s\S]*?renderQueueState\(\)/);
+});
+
 test("chapter checkbox changes refresh output totals immediately", () => {
   assert.match(appSource, /function refreshChapterOutputDurations\(form\)/);
   assert.match(appSource, /chapterOutputDurations\(/);

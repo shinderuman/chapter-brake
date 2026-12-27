@@ -13,11 +13,12 @@ import {
   progressPercent,
   queueJobState,
   queuePosition,
+  registeredInputDirectories,
   runtimeLabel,
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=dcd1d4a";
+} from "./model.mjs?v=1d3d833";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -425,26 +426,40 @@ async function loadFiles(directory) {
 function renderFiles() {
   const entries = normalizeArray(state.files?.entries);
   const canSelectFolders = !state.group && entries.some(entry => entry.IsDir && entry.Name !== "../");
+  const registered = registeredInputDirectories(state.queue);
   main.innerHTML = `
     ${pageHeader("STEP 01", "入力MKVを選択", "フォルダを開き、解析するMKVファイルを選んでください。")}
     <div class="path-bar">${escapeHTML(state.files?.directory || "")}</div>
     ${canSelectFolders ? `<div class="folder-selection-bar"><span>連続登録するフォルダを選択</span><button id="folder-selection-next" class="button small secondary" data-action="selected-folders" disabled>フォルダを選択</button></div>` : ""}
     <div class="file-list">
-      ${entries.map(entry => renderFileEntry(entry, canSelectFolders)).join("") || (state.files?.unavailable ? `<div class="notice error">入力フォルダを読み込めませんでした。<button class="button small secondary" data-action="retry-files">再読み込み</button></div>` : `<div class="notice">このフォルダにMKVファイルはありません。</div>`)}
+      ${entries.map(entry => renderFileEntry(entry, canSelectFolders, registered)).join("") || (state.files?.unavailable ? `<div class="notice error">入力フォルダを読み込めませんでした。<button class="button small secondary" data-action="retry-files">再読み込み</button></div>` : `<div class="notice">このフォルダにMKVファイルはありません。</div>`)}
     </div>
   `;
   updateFolderSelectionControl();
 }
 
-function renderFileEntry(entry, canSelectFolders) {
+function renderFileEntry(entry, canSelectFolders, registeredDirectories) {
   const groupRoot = state.group?.folders[state.group.index].Path;
   const atGroupRoot = groupRoot === state.files?.directory && entry.Name === "../";
-  const button = `<button class="list-card" data-action="${entry.IsDir ? "open-directory" : "analyze-file"}" data-path="${escapeHTML(entry.Path)}" ${atGroupRoot ? 'disabled title="連続登録を終了すると親フォルダへ戻れます"' : ""}>
-    <span><strong>${escapeHTML(entry.Name)}</strong><small>${entry.IsDir ? "フォルダ" : "MKVファイル"}</small></span>
-    <span class="meta ${entry.IsDir ? "" : "file-size"}">${entry.IsDir ? "開く →" : fileSize(entry.Size)}</span>
+  const isFolder = entry.IsDir && entry.Name !== "../";
+  const registered = isFolder && registeredDirectories.has(entry.Path);
+  const button = `<button class="list-card${registered ? " folder-registered" : ""}" data-action="${entry.IsDir ? "open-directory" : "analyze-file"}" data-path="${escapeHTML(entry.Path)}" ${isFolder ? "data-registration-folder" : ""} ${atGroupRoot ? 'disabled title="連続登録を終了すると親フォルダへ戻れます"' : ""}>
+    <span class="file-entry-name"><strong>${escapeHTML(entry.Name)}</strong><small>${entry.IsDir ? "フォルダ" : "MKVファイル"}</small></span>
+    <span class="file-entry-meta">${isFolder ? `<span class="folder-registered-badge" ${registered ? "" : "hidden"}>✓ 登録済み</span>` : ""}<span class="meta ${entry.IsDir ? "" : "file-size"}">${entry.IsDir ? "開く →" : fileSize(entry.Size)}</span></span>
   </button>`;
   if (!canSelectFolders || !entry.IsDir || entry.Name === "../") return button;
   return `<div class="folder-select-row"><input type="checkbox" name="group-folder" value="${escapeHTML(entry.Path)}" aria-label="${escapeHTML(entry.Name)}を連続登録に選択" ${state.selectedFolderPaths.includes(entry.Path) ? "checked" : ""}>${button}</div>`;
+}
+
+function updateRegisteredFolderMarkers() {
+  if (state.view !== "files") return;
+  const registered = registeredInputDirectories(state.queue);
+  for (const folder of main.querySelectorAll("[data-registration-folder]")) {
+    const marked = registered.has(folder.dataset.path);
+    folder.classList.toggle("folder-registered", marked);
+    const badge = folder.querySelector(".folder-registered-badge");
+    if (badge.hidden === marked) badge.hidden = !marked;
+  }
 }
 
 function updateFolderSelectionControl() {
@@ -957,7 +972,15 @@ async function queueAction(path, options = {}) {
     if (runtime) state.runtime = runtime;
     await refreshQueue();
   });
-  render();
+  renderQueueState();
+}
+
+function renderQueueState() {
+  renderHeader();
+  renderAlert();
+  renderQueueSummary();
+  updateRegisteredFolderMarkers();
+  if (jobDialog.open) renderJobDialog();
 }
 
 function askConfirmation(title, message, actionLabel = "実行") {
@@ -1028,10 +1051,7 @@ function connectEvents() {
     if (payload.queue) state.queue = payload.queue;
     if (payload.runtime) state.runtime = payload.runtime;
     if (payload.error?.message) showToast(payload.error.message, true);
-    renderHeader();
-    renderAlert();
-    renderQueueSummary();
-    if (jobDialog.open) renderJobDialog();
+    renderQueueState();
   });
   source.addEventListener("log", event => {
     const payload = JSON.parse(event.data);
