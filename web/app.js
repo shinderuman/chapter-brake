@@ -234,10 +234,13 @@ function renderQueueSummary() {
     const directControls = current ? currentControls(state.runtime, true) : waitingControls(job, state.runtime, true);
     return `
       <article class="queue-mini ${current ? "current not-draggable" : ""}" data-job-id="${escapeHTML(job.id)}">
-        <div class="queue-mini-top"><span>${String(index + 1).padStart(2, "0")} · ${escapeHTML(status)}</span><span>約${formatDuration(job.duration_seconds)}</span></div>
-        <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong>${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
-        ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : ""}
-        <div class="queue-mini-actions">${!current ? `<button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>` : ""}${directControls}</div>
+        <span class="queue-mini-status">${String(index + 1).padStart(2, "0")} · ${escapeHTML(status)}</span>
+        <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong title="${escapeHTML(outputName(job.output))}">${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
+        <span class="queue-mini-duration" title="参考動画時間">約${formatDuration(job.duration_seconds)}</span>
+        <div class="queue-mini-actions">
+          ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
+          ${directControls}
+        </div>
       </article>
     `;
   }).join("");

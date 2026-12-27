@@ -4,6 +4,7 @@ import test from "node:test";
 
 const appSource = await readFile(new URL("./app.js", import.meta.url), "utf8");
 const indexSource = await readFile(new URL("./index.html", import.meta.url), "utf8");
+const styleSource = await readFile(new URL("./styles.css", import.meta.url), "utf8");
 
 test("rendered markup does not use CSP-blocked inline styles", () => {
   assert.doesNotMatch(appSource, /\sstyle\s*=/i);
@@ -46,6 +47,14 @@ test("continuous queue and log updates preserve interactive dialog nodes", () =>
   assert.match(appSource, /renderKey === queueRenderKey/);
   assert.match(appSource, /renderKey === jobDialogRenderKey/);
   assert.match(appSource, /logView\.textContent = logText/);
+});
+
+test("waiting queue jobs use a single compact row with detail and direct controls", () => {
+  assert.match(appSource, /class="queue-mini-status"[\s\S]*?class="queue-mini-detail"[\s\S]*?class="queue-mini-duration"[\s\S]*?class="queue-mini-actions"/);
+  assert.match(styleSource, /\.workspace\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(/);
+  assert.match(styleSource, /\.queue-mini\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:/);
+  assert.match(styleSource, /\.queue-mini-detail\s*\{[^}]*display:\s*flex;/);
+  assert.match(styleSource, /\.queue-mini\.current \.queue-mini-actions\s*\{\s*grid-column:\s*1 \/ -1;/);
 });
 
 test("job detail uses native dialog form close behavior", () => {
