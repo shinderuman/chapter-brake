@@ -150,17 +150,18 @@ select:focus-visible {
   top: 76px;
   height: calc(100vh - 76px);
   overflow: auto;
-  padding: 20px 12px;
+  padding: 0 12px 20px;
   border-left: 1px solid var(--line);
   background: rgb(17 20 24 / 82%);
 }
 
+.rail-overview { position: sticky; top: 0; z-index: 2; padding: 20px 0 11px; background: var(--panel); }
 .rail-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
 .rail-header h2 { margin: 0; font-size: 18px; }
 .rail-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 11px; }
 .rail-counts span { white-space: nowrap; }
 .rail-counts strong { margin-left: 3px; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
-.rail-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 11px; }
+.rail-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rail-meter { display: grid; gap: 5px; min-width: 0; padding: 9px 10px; background: var(--panel-raised); border-radius: 7px; }
 .rail-meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; color: var(--muted); font-size: 12px; }
 .rail-meter-head strong { color: var(--text); font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.5px; line-height: 1; white-space: nowrap; }

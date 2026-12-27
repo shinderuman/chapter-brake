@@ -21,7 +21,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=abe47a1";
+} from "./model.mjs?v=f6beea3";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");

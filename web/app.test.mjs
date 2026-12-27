@@ -27,6 +27,12 @@ test("queue counts and clear action share the header above the two progress mete
   assert.match(appSource, /queueETA\.textContent = queueText/);
 });
 
+test("the queue overview stays visible when the queue rail scrolls", () => {
+  assert.match(indexSource, /<aside class="queue-rail"[^>]*>\s*<div class="rail-overview">\s*<div class="rail-header">[\s\S]*?class="rail-meters"[\s\S]*?<\/div>\s*<\/div>\s*<div class="rail-control-row">/);
+  assert.match(styleSource, /\.queue-rail\s*\{[^}]*overflow:\s*auto/);
+  assert.match(styleSource, /\.rail-overview\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*background:\s*var\(--panel\)/);
+});
+
 test("the two progress bars and percentages update with the queue header", () => {
   assert.match(appSource, /const progress = queueProgress\(state.queue, state.runtime\)/);
   assert.match(appSource, /updateRailProgress\(currentProgress, currentProgressBar, progress.current\)/);
