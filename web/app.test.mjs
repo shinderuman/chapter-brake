@@ -17,20 +17,27 @@ test("updated static assets use the same cache version", () => {
   assert.ok(appSource.includes(`from "./model.mjs?v=${version}"`));
 });
 
-test("current and total ETA are shown beside the queue count", () => {
-  assert.match(indexSource, /class="rail-header"[\s\S]*?id="current-eta"[\s\S]*?id="queue-eta"[\s\S]*?id="queue-count"/);
+test("queue counts and clear action share the header above the two progress meters", () => {
+  assert.match(indexSource, /class="rail-header"[\s\S]*?id="queue-count"[\s\S]*?id="completed-count"[\s\S]*?id="clear-completed"[\s\S]*?class="rail-meters"/);
+  assert.match(indexSource, /<section class="rail-meter" aria-label="単体">[\s\S]*?id="current-progress"[\s\S]*?id="current-progress-bar"[\s\S]*?id="current-eta"/);
+  assert.match(indexSource, /<section class="rail-meter" aria-label="全体"[\s\S]*?id="queue-progress"[\s\S]*?id="queue-progress-bar"[\s\S]*?id="queue-eta"/);
+  assert.match(styleSource, /\.rail-meters\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(appSource, /displayedCurrentETA = updateCurrentETA\(/);
   assert.match(appSource, /currentETA\.textContent = currentText/);
   assert.match(appSource, /queueETA\.textContent = queueText/);
 });
 
-test("visible current and total percentages update with the queue header", () => {
-  assert.match(indexSource, /単体進捗 <strong id="current-progress">/);
-  assert.match(indexSource, /全体進捗 <strong id="queue-progress">/);
+test("the two progress bars and percentages update with the queue header", () => {
   assert.match(appSource, /const progress = queueProgress\(state.queue, state.runtime\)/);
-  assert.match(appSource, /currentProgress.textContent = currentProgressText/);
-  assert.match(appSource, /totalProgress.textContent = totalProgressText/);
+  assert.match(appSource, /updateRailProgress\(currentProgress, currentProgressBar, progress.current\)/);
+  assert.match(appSource, /updateRailProgress\(totalProgress, totalProgressBar, progress.total\)/);
+  assert.match(appSource, /const value = \(fraction \?\? 0\) \* 100/);
+  assert.match(appSource, /bar.value = value/);
+  assert.match(appSource, /unit.hidden = fraction == null/);
+  assert.match(appSource, /bar.setAttribute\("aria-valuetext", text\)/);
   assert.match(appSource, /function renderQueueState\(\) \{\s*renderHeader\(\)/);
+  const rowSource = appSource.slice(appSource.indexOf("function renderQueueRow"), appSource.indexOf("function updateQueueDeletionSelection"));
+  assert.doesNotMatch(rowSource, /<progress/);
 });
 
 test("analysis busy state reports determinate progress", () => {
@@ -155,7 +162,7 @@ test("waiting jobs can be checked and deleted in one confirmed bulk API request"
   assert.match(indexSource, /id="queue-select-all"[^>]*type="checkbox"/);
   assert.match(indexSource, /id="delete-selected-jobs"[^>]*data-action="delete-selected-jobs"[^>]*disabled/);
   assert.match(appSource, /selectedQueueJobIDs: new Set\(\)/);
-  assert.match(appSource, /current \? `<progress[\s\S]*?name="queue-delete-selection"/);
+  assert.match(appSource, /current \? "" : `<input[^>]*name="queue-delete-selection"/);
   assert.match(appSource, /deletableQueueJobIDs\(state\.queue\?\.jobs, state\.runtime\)/);
   assert.match(appSource, /queueSelectAll\.indeterminate = count > 0 && count < eligible\.length/);
   assert.match(appSource, /async function deleteSelectedJobs\(\)[\s\S]*?askConfirmation\([\s\S]*?queueAction\("\/queue\/jobs\/bulk", \{ method: "DELETE", body: \{ ids \} \}\)/);

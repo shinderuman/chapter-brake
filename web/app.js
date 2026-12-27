@@ -21,7 +21,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=4df61d3";
+} from "./model.mjs?v=abe47a1";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -49,6 +49,8 @@ const queueSelectAll = document.querySelector("#queue-select-all");
 const deleteSelectedButton = document.querySelector("#delete-selected-jobs");
 const currentProgress = document.querySelector("#current-progress");
 const totalProgress = document.querySelector("#queue-progress");
+const currentProgressBar = document.querySelector("#current-progress-bar");
+const totalProgressBar = document.querySelector("#queue-progress-bar");
 const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
 
@@ -207,10 +209,8 @@ function renderHeader() {
   const label = runtimeLabel(state.runtime);
   const now = performance.now();
   const progress = queueProgress(state.queue, state.runtime);
-  const currentProgressText = formatProgress(progress.current);
-  const totalProgressText = formatProgress(progress.total);
-  if (currentProgress.textContent !== currentProgressText) currentProgress.textContent = currentProgressText;
-  if (totalProgress.textContent !== totalProgressText) totalProgress.textContent = totalProgressText;
+  updateRailProgress(currentProgress, currentProgressBar, progress.current);
+  updateRailProgress(totalProgress, totalProgressBar, progress.total);
   displayedQueueETA = updateQueueETA(displayedQueueETA, state.runtime, normalizeArray(state.queue?.jobs), now);
   displayedCurrentETA = updateCurrentETA(displayedCurrentETA, state.runtime, now);
   if (globalStatus.textContent !== label) globalStatus.textContent = label;
@@ -218,6 +218,18 @@ function renderHeader() {
   const currentText = displayedCurrentETA ? `約${displayedCurrentETA.text}` : "—";
   if (queueETA.textContent !== queueText) queueETA.textContent = queueText;
   if (currentETA.textContent !== currentText) currentETA.textContent = currentText;
+}
+
+function updateRailProgress(label, bar, fraction) {
+  const text = formatProgress(fraction);
+  const number = fraction == null ? text : text.slice(0, -1);
+  const digits = label.querySelector("span");
+  if (digits.textContent !== number) digits.textContent = number;
+  const unit = label.querySelector("small");
+  unit.hidden = fraction == null;
+  const value = (fraction ?? 0) * 100;
+  if (bar.value !== value) bar.value = value;
+  if (bar.getAttribute("aria-valuetext") !== text) bar.setAttribute("aria-valuetext", text);
 }
 
 function renderAlert() {
@@ -260,10 +272,7 @@ function renderQueueSummary() {
     stage: runtime?.current?.stage || "",
     encoding_paused: Boolean(runtime?.current?.encoding_paused),
   });
-  if (renderKey === queueRenderKey) {
-    updateQueueProgress(runtime);
-    return;
-  }
+  if (renderKey === queueRenderKey) return;
   queueRenderKey = renderKey;
   queueSortable?.destroy();
   queueSortable = null;
@@ -314,7 +323,6 @@ function renderQueueRow(job, index, runtime, completed = false) {
   const status = completed ? "完了" : queueJobState(job, runtime);
   const current = !completed && runtime?.current?.job_id === job.id;
   const rowClass = completed ? "completed not-draggable" : current ? "current not-draggable" : "";
-  const progress = current ? progressPercent(queueProgress(state.queue, runtime).current) : 0;
   const directControls = completed ? "" : current ? currentControls(runtime, true) : waitingControls(job, runtime, true);
   return `
     <article class="queue-mini ${rowClass}" data-job-id="${escapeHTML(job.id)}">
@@ -322,7 +330,7 @@ function renderQueueRow(job, index, runtime, completed = false) {
       <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong title="${escapeHTML(outputName(job.output))}">${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
       <span class="queue-mini-duration" title="参考動画時間">約${formatDuration(job.duration_seconds)}</span>
       ${completed ? "" : `<div class="queue-mini-actions">
-        ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<input class="queue-delete-checkbox" type="checkbox" name="queue-delete-selection" value="${escapeHTML(job.id)}" aria-label="${escapeHTML(outputName(job.output))}を一括削除対象に選択" ${state.selectedQueueJobIDs.has(job.id) ? "checked" : ""}><button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
+        ${current ? "" : `<input class="queue-delete-checkbox" type="checkbox" name="queue-delete-selection" value="${escapeHTML(job.id)}" aria-label="${escapeHTML(outputName(job.output))}を一括削除対象に選択" ${state.selectedQueueJobIDs.has(job.id) ? "checked" : ""}><button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
         ${directControls}
       </div>`}
     </article>
@@ -341,18 +349,6 @@ function updateQueueDeletionSelection() {
   for (const checkbox of queueSummary.querySelectorAll('input[name="queue-delete-selection"]')) {
     checkbox.checked = state.selectedQueueJobIDs.has(checkbox.value);
   }
-}
-
-function updateQueueProgress(runtime) {
-  if (!runtime?.current) return;
-  const current = [...queueSummary.querySelectorAll(".queue-mini")]
-    .find(item => item.dataset.jobId === runtime.current.job_id);
-  const progress = current?.querySelector(".queue-progress");
-  if (!progress) return;
-  const percent = progressPercent(queueProgress(state.queue, runtime).current);
-  progress.value = percent;
-  progress.textContent = `${percent}%`;
-  progress.setAttribute("aria-label", `進捗 ${percent}%`);
 }
 
 function pageHeader(step, title, copy = "", actions = "") {
