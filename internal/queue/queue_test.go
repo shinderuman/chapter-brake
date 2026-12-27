@@ -229,6 +229,50 @@ func TestQueueRemoveJob(t *testing.T) {
 	}
 }
 
+func TestStoreDeleteMultipleJobsAtomically(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.json")
+	active := validJob()
+	second, third, fourth, completed := active, active, active, active
+	second.ID, third.ID, fourth.ID, completed.ID = "second", "third", "fourth", "completed"
+	store := Store{Path: path}
+	if err := store.Save(Queue{Version: Version, Jobs: []Job{active, second, third, fourth}, Completed: []Job{completed}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.ClaimHead(); err != nil || !ok {
+		t.Fatalf("ClaimHead() = %t, %v", ok, err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ids := range [][]string{{second.ID, active.ID}, {second.ID, "missing"}, {second.ID, completed.ID}, {second.ID, second.ID}, {}} {
+		if err := store.DeleteJobs(ids); err == nil {
+			t.Fatalf("DeleteJobs(%v) accepted an invalid selection", ids)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("DeleteJobs(%v) changed the queue: %v", ids, err)
+		}
+	}
+	if err := store.DeleteJobs([]string{fourth.ID, second.ID}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := store.Load()
+	if err != nil || len(q.Jobs) != 2 || q.Jobs[0].ID != active.ID || q.Jobs[1].ID != third.ID || len(q.Completed) != 1 || q.Completed[0].ID != completed.ID {
+		t.Fatalf("queue after bulk deletion = %#v, %v", q, err)
+	}
+	if err := store.CompleteHead(active.ID); err != nil {
+		t.Fatalf("active claim was lost: %v", err)
+	}
+	if err := store.DeleteJobs([]string{third.ID}); err != nil {
+		t.Fatal(err)
+	}
+	q, err = store.Load()
+	if err != nil || q.Jobs == nil || len(q.Jobs) != 0 || len(q.Completed) != 2 {
+		t.Fatalf("queue after removing remaining jobs = %#v, %v", q, err)
+	}
+}
+
 func TestQueueRejectsDuplicateIDs(t *testing.T) {
 	job := validJob()
 	q := Queue{Version: Version, Jobs: []Job{job, job}}

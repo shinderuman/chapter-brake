@@ -33,6 +33,7 @@ type Application interface {
 	AddPreview(app.Preview, bool) error
 	Queue() (queue.Queue, error)
 	DeleteQueuedJob(string) error
+	DeleteQueuedJobs([]string) error
 	ClearCompletedJobs() error
 	MoveQueuedJob(string, int) error
 	MoveQueuedJobTo(string, int) error
@@ -178,6 +179,7 @@ func (server *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/queue", server.getQueue)
 	mux.HandleFunc("GET /api/queue/{id}", server.getQueueJob)
 	mux.HandleFunc("DELETE /api/queue/{id}", server.deleteQueueJob)
+	mux.HandleFunc("DELETE /api/queue/jobs/bulk", server.deleteQueueJobs)
 	mux.HandleFunc("DELETE /api/queue/completed/all", server.clearCompletedJobs)
 	mux.HandleFunc("POST /api/queue/{id}/move", server.moveQueueJob)
 	mux.HandleFunc("POST /api/queue/start", server.startQueue)

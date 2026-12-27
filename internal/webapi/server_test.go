@@ -458,6 +458,66 @@ func TestCompletedQueueHistoryAndBulkClear(t *testing.T) {
 	_ = response.Body.Close()
 }
 
+func TestBulkDeleteWaitingJobs(t *testing.T) {
+	handler, service, controller, input := testHandler(t)
+	store := service.QueueStore.(*queue.Store)
+	jobs := make([]queue.Job, 0, 5)
+	for _, id := range []string{"active", "remove-first", "keep", "remove-second", "completed"} {
+		job := queue.Job{
+			ID: id, CreatedAt: time.Now(), Input: input,
+			Output: filepath.Join(service.OutputDirectory, id+".mkv"),
+			Preset: "My MKV", Container: queue.ContainerMKV, ChapterStart: 1, ChapterEnd: 1,
+			AudioSelections: []queue.AudioSelection{}, Subtitles: []int{},
+		}
+		if err := os.WriteFile(job.Output, []byte(id), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	if err := store.Save(queue.Queue{Version: queue.Version, Jobs: jobs[:4], Completed: jobs[4:]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.ClaimHead(); err != nil || !ok {
+		t.Fatalf("ClaimHead() = %t, %v", ok, err)
+	}
+	controller.snapshot.Running = true
+	controller.snapshot.Current = &control.Current{JobID: "active"}
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	const path = "/api/queue/jobs/bulk"
+	for _, ids := range [][]string{{"remove-first", "active"}, {"remove-first", "completed"}, {"remove-first", "missing"}} {
+		response := requestJSON(t, httpServer.URL, http.MethodDelete, path, deleteJobsRequest{IDs: ids})
+		assertStatus(t, response, http.StatusConflict)
+		_ = response.Body.Close()
+		q, err := store.Load()
+		if err != nil || len(q.Jobs) != 4 || len(q.Completed) != 1 {
+			t.Fatalf("invalid bulk request changed queue: %#v, %v", q, err)
+		}
+	}
+	response := requestJSON(t, httpServer.URL, http.MethodDelete, path, deleteJobsRequest{IDs: []string{}})
+	assertStatus(t, response, http.StatusUnprocessableEntity)
+	_ = response.Body.Close()
+	changed := controller.Changes()
+	response = requestJSON(t, httpServer.URL, http.MethodDelete, path, deleteJobsRequest{IDs: []string{"remove-second", "remove-first"}})
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	select {
+	case <-changed:
+	default:
+		t.Fatal("bulk deletion did not notify queue observers")
+	}
+	q, err := store.Load()
+	if err != nil || len(q.Jobs) != 2 || q.Jobs[0].ID != "active" || q.Jobs[1].ID != "keep" || len(q.Completed) != 1 || q.Completed[0].ID != "completed" {
+		t.Fatalf("queue after bulk deletion = %#v, %v", q, err)
+	}
+	for _, job := range jobs {
+		content, err := os.ReadFile(job.Output)
+		if err != nil || string(content) != job.ID {
+			t.Fatalf("output changed for %s: %q, %v", job.ID, content, err)
+		}
+	}
+}
+
 var runnerJobError = runner.JobError{
 	JobID: "job-1", Stage: "handbrake", LogPath: "/logs/job.log", Err: errors.New("failed"),
 }

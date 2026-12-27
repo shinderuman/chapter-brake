@@ -8,6 +8,7 @@ import {
   canDeleteJob,
   chapterOutputDurations,
   createAnalysisID,
+  deletableQueueJobIDs,
   fileSize,
   formatDuration,
   moveFolderInOrder,
@@ -54,6 +55,13 @@ test("registered directory markers follow pending and retained completed jobs", 
   assert.deepEqual([...registeredInputDirectories({ ...queue, completed: [] })], ["/input/A 下"]);
   assert.deepEqual([...registeredInputDirectories({ jobs: [], completed: queue.completed })], ["/input/A 上", "/input/A 下"]);
   assert.deepEqual([...registeredInputDirectories({ jobs: [] })], []);
+});
+
+test("bulk queue selection excludes the active job and uses the pending queue order", () => {
+  const jobs = [{ id: "current" }, { id: "waiting-first" }, { id: "waiting-second" }];
+  assert.deepEqual(deletableQueueJobIDs(jobs, { running: true, current: { job_id: "current" } }), ["waiting-first", "waiting-second"]);
+  assert.deepEqual(deletableQueueJobIDs(jobs, { running: false }), ["current", "waiting-first", "waiting-second"]);
+  assert.deepEqual(deletableQueueJobIDs([], { running: true, current: { job_id: "current" } }), []);
 });
 
 test("duration and file-size formatting", () => {

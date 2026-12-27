@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1d3d833">
+  <link rel="stylesheet" href="./styles.css?v=753dbb4">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=1d3d833"></script>
+  <script type="module" src="./app.js?v=753dbb4"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -46,7 +46,13 @@
             <button id="clear-completed" class="button tiny secondary" type="button" data-action="clear-completed" disabled>完了をクリア</button>
           </div>
         </div>
-        <div id="queue-controls" class="rail-controls"></div>
+        <div class="rail-control-row">
+          <div id="queue-bulk-controls" class="queue-bulk-controls" hidden>
+            <label><input id="queue-select-all" type="checkbox">待機を全選択</label>
+            <button id="delete-selected-jobs" class="button danger tiny" type="button" data-action="delete-selected-jobs" disabled>選択したジョブを削除</button>
+          </div>
+          <div id="queue-controls" class="rail-controls"></div>
+        </div>
         <div id="queue-completed" class="queue-summary queue-completed"></div>
         <div id="queue-summary" class="queue-summary"></div>
       </aside>

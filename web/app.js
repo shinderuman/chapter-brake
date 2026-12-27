@@ -5,6 +5,7 @@ import {
   canDeleteJob,
   chapterOutputDurations,
   createAnalysisID,
+  deletableQueueJobIDs,
   fileSize,
   formatDuration,
   moveFolderInOrder,
@@ -18,7 +19,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=1d3d833";
+} from "./model.mjs?v=753dbb4";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -41,6 +42,9 @@ const settingsForm = document.querySelector("#settings-form");
 const queueCount = document.querySelector("#queue-count");
 const completedCount = document.querySelector("#completed-count");
 const clearCompleted = document.querySelector("#clear-completed");
+const queueBulkControls = document.querySelector("#queue-bulk-controls");
+const queueSelectAll = document.querySelector("#queue-select-all");
+const deleteSelectedButton = document.querySelector("#delete-selected-jobs");
 const currentETA = document.querySelector("#current-eta");
 const queueETA = document.querySelector("#queue-eta");
 
@@ -51,6 +55,7 @@ let queueRenderKey = "";
 let jobDialogRenderKey = "";
 let displayedQueueETA = null;
 let displayedCurrentETA = null;
+let queueDeleteInProgress = false;
 
 const state = {
   view: "files",
@@ -67,6 +72,7 @@ const state = {
   lastInputDirectory: null,
   fileScrollPositions: new Map(),
   selectedFolderPaths: [],
+  selectedQueueJobIDs: new Set(),
   groupSetup: null,
   group: null,
 };
@@ -224,6 +230,7 @@ function renderQueueSummary() {
   queueCount.textContent = String(jobs.length);
   completedCount.textContent = String(completed.length);
   clearCompleted.disabled = completed.length === 0;
+  updateQueueDeletionSelection();
   const runtime = state.runtime;
   const renderKey = JSON.stringify({
     completed: completed.map(job => job.id),
@@ -306,11 +313,25 @@ function renderQueueRow(job, index, runtime, completed = false) {
       <button class="queue-mini-detail" data-action="show-job" data-id="${escapeHTML(job.id)}"><strong title="${escapeHTML(outputName(job.output))}">${escapeHTML(outputName(job.output))}</strong><small>Chapter ${job.chapter_start}–${job.chapter_end}</small></button>
       <span class="queue-mini-duration" title="参考動画時間">約${formatDuration(job.duration_seconds)}</span>
       ${completed ? "" : `<div class="queue-mini-actions">
-        ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
+        ${current ? `<progress class="queue-progress" aria-label="進捗 ${progress}%" max="100" value="${progress}">${progress}%</progress>` : `<input class="queue-delete-checkbox" type="checkbox" name="queue-delete-selection" value="${escapeHTML(job.id)}" aria-label="${escapeHTML(outputName(job.output))}を一括削除対象に選択" ${state.selectedQueueJobIDs.has(job.id) ? "checked" : ""}><button class="drag-handle" type="button" aria-label="ドラッグして並び替え">↕</button>`}
         ${directControls}
       </div>`}
     </article>
   `;
+}
+
+function updateQueueDeletionSelection() {
+  const eligible = deletableQueueJobIDs(state.queue?.jobs, state.runtime);
+  state.selectedQueueJobIDs = new Set(eligible.filter(id => state.selectedQueueJobIDs.has(id)));
+  const count = state.selectedQueueJobIDs.size;
+  queueBulkControls.hidden = eligible.length === 0;
+  queueSelectAll.checked = eligible.length > 0 && count === eligible.length;
+  queueSelectAll.indeterminate = count > 0 && count < eligible.length;
+  deleteSelectedButton.disabled = count === 0 || queueDeleteInProgress;
+  deleteSelectedButton.textContent = count > 0 ? `選択した${count}件を削除` : "選択したジョブを削除";
+  for (const checkbox of queueSummary.querySelectorAll('input[name="queue-delete-selection"]')) {
+    checkbox.checked = state.selectedQueueJobIDs.has(checkbox.value);
+  }
 }
 
 function updateQueueProgress(runtime) {
@@ -999,6 +1020,26 @@ async function deleteJob(id) {
   await queueAction(`/queue/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+async function deleteSelectedJobs() {
+  if (queueDeleteInProgress) return;
+  if (state.busy) {
+    showToast("現在の画面処理が終わってから削除してください", true);
+    return;
+  }
+  const ids = deletableQueueJobIDs(state.queue?.jobs, state.runtime).filter(id => state.selectedQueueJobIDs.has(id));
+  if (ids.length === 0) return;
+  if (!await askConfirmation("選択したジョブを一括削除", `待機中の${ids.length}件をキューから削除します。元に戻せません。出力ファイルは保持します。`, `${ids.length}件を削除`)) return;
+  queueDeleteInProgress = true;
+  updateQueueDeletionSelection();
+  try {
+    await queueAction("/queue/jobs/bulk", { method: "DELETE", body: { ids } });
+    showToast(`${ids.length}件のジョブを削除しました`);
+  } finally {
+    queueDeleteInProgress = false;
+    updateQueueDeletionSelection();
+  }
+}
+
 async function abortQueue() {
   if (!await askConfirmation("即時中断", "現在の外部プロセスを停止し、部分出力を削除します。ジョブはキュー先頭に残ります。", "中断")) return;
   await queueAction("/queue/abort", { method: "POST" });
@@ -1117,6 +1158,7 @@ document.addEventListener("click", async event => {
       case "abort-queue": await abortQueue(); break;
       case "move-job": await queueAction(`/queue/${encodeURIComponent(id)}/move`, { method: "POST", body: { direction } }); break;
       case "delete-job": await deleteJob(id); break;
+      case "delete-selected-jobs": await deleteSelectedJobs(); break;
       case "clear-completed": await queueAction("/queue/completed/all", { method: "DELETE" }); break;
       case "dismiss-alert": await queueAction(`/alerts/${encodeURIComponent(id)}/dismiss`, { method: "POST" }); break;
     }
@@ -1149,6 +1191,15 @@ document.addEventListener("keydown", event => {
 });
 
 document.addEventListener("change", event => {
+  if (event.target.id === "queue-select-all") {
+    state.selectedQueueJobIDs = new Set(event.target.checked ? deletableQueueJobIDs(state.queue?.jobs, state.runtime) : []);
+    updateQueueDeletionSelection();
+  }
+  if (event.target.matches('input[name="queue-delete-selection"]')) {
+    if (event.target.checked) state.selectedQueueJobIDs.add(event.target.value);
+    else state.selectedQueueJobIDs.delete(event.target.value);
+    updateQueueDeletionSelection();
+  }
   if (event.target.matches('input[name="group-folder"]')) {
     const path = event.target.value;
     if (event.target.checked && !state.selectedFolderPaths.includes(path)) state.selectedFolderPaths.push(path);

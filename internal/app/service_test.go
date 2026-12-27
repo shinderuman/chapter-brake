@@ -35,6 +35,13 @@ func (s *serviceStore) DeleteJob(id string) error {
 	}
 	return err
 }
+func (s *serviceStore) DeleteJobs(ids []string) error {
+	next, err := s.q.RemoveJobs(ids)
+	if err == nil {
+		s.q = next
+	}
+	return err
+}
 func (s *serviceStore) ClearCompleted() error {
 	s.q.Completed = nil
 	return nil

@@ -178,6 +178,7 @@ removes the in-memory draft.
 | `GET` | `/api/queue` | Pending and completed jobs plus live runtime state |
 | `GET` | `/api/queue/{id}` | Job detail, completion state, and live runtime state |
 | `DELETE` | `/api/queue/{id}` | Delete a waiting job |
+| `DELETE` | `/api/queue/jobs/bulk` | Delete selected waiting jobs in one atomic operation |
 | `DELETE` | `/api/queue/completed/all` | Clear all completed jobs |
 | `POST` | `/api/queue/{id}/move` | Move a waiting job by direction or absolute position |
 | `POST` | `/api/queue/start` | Manually start or resume a paused queue |
@@ -209,6 +210,16 @@ The optional `completed` array is also included in SSE snapshots. A queue job
 detail response includes a boolean `completed` field. Bulk clear returns
 HTTP 204 and removes completed records only; pending jobs and output files
 remain intact. Completed records cannot be individually deleted or moved.
+
+Bulk waiting-job deletion accepts a non-empty array of unique queued job IDs:
+
+```json
+{"ids":["job-1","job-2"]}
+```
+
+The store checks the full selection and atomically removes the selected waiting
+jobs while preserving the order of the remaining jobs. A missing, active,
+completed, or duplicate ID rejects the entire request. Output files are retained.
 
 Pause after current:
 

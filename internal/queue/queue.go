@@ -226,20 +226,34 @@ func (q Queue) CompleteHead() (Queue, error) {
 }
 
 func (q Queue) RemoveJob(id string) (Queue, error) {
-	index := -1
-	for i, job := range q.Jobs {
-		if job.ID == id {
-			index = i
-			break
+	return q.RemoveJobs([]string{id})
+}
+
+// RemoveJobs は指定された待機ジョブをまとめて除き、残りの順番を維持する。
+func (q Queue) RemoveJobs(ids []string) (Queue, error) {
+	if len(ids) == 0 {
+		return Queue{}, fmt.Errorf("queue job ids must not be empty")
+	}
+	removing := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if _, exists := removing[id]; exists {
+			return Queue{}, fmt.Errorf("duplicate queue job id %q", id)
+		}
+		removing[id] = struct{}{}
+	}
+	remaining := make([]Job, 0, len(q.Jobs))
+	for _, job := range q.Jobs {
+		if _, remove := removing[job.ID]; remove {
+			delete(removing, job.ID)
+			continue
+		}
+		remaining = append(remaining, job)
+	}
+	for _, id := range ids {
+		if _, missing := removing[id]; missing {
+			return Queue{}, fmt.Errorf("queue job %q does not exist", id)
 		}
 	}
-	if index < 0 {
-		return Queue{}, fmt.Errorf("queue job %q does not exist", id)
-	}
-
-	remaining := make([]Job, 0, len(q.Jobs)-1)
-	remaining = append(remaining, q.Jobs[:index]...)
-	remaining = append(remaining, q.Jobs[index+1:]...)
 	next := q
 	next.Jobs = remaining
 	if err := next.Validate(); err != nil {

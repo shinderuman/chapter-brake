@@ -60,7 +60,7 @@ web
 
 - ジョブモデル。
 - `queue.json`の読み書き、検証、原子的保存。
-- append、delete、move、claim-head、complete-head、clear-completedなど最小操作。
+- append、delete、delete-jobs、move、claim-head、complete-head、clear-completedなど最小操作。
 - `jobs`配列順を実行順とし、`completed`に成功したジョブを保存する。
 - 同一プロセス内の追加、削除、実行開始、先頭完了、完了済み一括クリアをmutexで直列化する。
 - 実行開始した先頭ジョブを占有し、完了または中断まで削除を拒否する。

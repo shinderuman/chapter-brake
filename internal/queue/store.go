@@ -87,17 +87,23 @@ func (s *Store) AppendJobs(jobs ...Job) error {
 }
 
 func (s *Store) DeleteJob(id string) error {
+	return s.DeleteJobs([]string{id})
+}
+
+func (s *Store) DeleteJobs(ids []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.activeID == id {
-		return fmt.Errorf("queue job %q is currently running", id)
+	for _, id := range ids {
+		if s.activeID != "" && s.activeID == id {
+			return fmt.Errorf("queue job %q is currently running", id)
+		}
 	}
 	q, err := s.load()
 	if err != nil {
 		return err
 	}
-	next, err := q.RemoveJob(id)
+	next, err := q.RemoveJobs(ids)
 	if err != nil {
 		return err
 	}

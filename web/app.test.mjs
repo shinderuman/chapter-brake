@@ -122,6 +122,16 @@ test("completed jobs are shown separately from the sortable queue and cleared in
   assert.match(appSource, /const completedJob = normalizeArray\(state\.queue\.completed\)\.find/);
 });
 
+test("waiting jobs can be checked and deleted in one confirmed bulk API request", () => {
+  assert.match(indexSource, /id="queue-select-all"[^>]*type="checkbox"/);
+  assert.match(indexSource, /id="delete-selected-jobs"[^>]*data-action="delete-selected-jobs"[^>]*disabled/);
+  assert.match(appSource, /selectedQueueJobIDs: new Set\(\)/);
+  assert.match(appSource, /current \? `<progress[\s\S]*?name="queue-delete-selection"/);
+  assert.match(appSource, /deletableQueueJobIDs\(state\.queue\?\.jobs, state\.runtime\)/);
+  assert.match(appSource, /queueSelectAll\.indeterminate = count > 0 && count < eligible\.length/);
+  assert.match(appSource, /async function deleteSelectedJobs\(\)[\s\S]*?askConfirmation\([\s\S]*?queueAction\("\/queue\/jobs\/bulk", \{ method: "DELETE", body: \{ ids \} \}\)/);
+});
+
 test("job detail uses native dialog form close behavior", () => {
   assert.match(indexSource, /<dialog id="job-dialog"[\s\S]*?<form method="dialog">/);
   assert.match(indexSource, /type="submit" value="close" aria-label="詳細を閉じる"/);

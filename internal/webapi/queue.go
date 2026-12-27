@@ -16,6 +16,10 @@ type pauseAfterRequest struct {
 	Enabled bool `json:"enabled"`
 }
 
+type deleteJobsRequest struct {
+	IDs []string `json:"ids"`
+}
+
 func (server *Server) getQueue(writer http.ResponseWriter, _ *http.Request) {
 	q, err := server.config.Application.Queue()
 	if err != nil {
@@ -61,6 +65,24 @@ func (server *Server) deleteQueueJob(writer http.ResponseWriter, request *http.R
 		return
 	}
 	if err := server.config.Application.DeleteQueuedJob(id); err != nil {
+		server.writeError(writer, http.StatusConflict, "queue_delete_failed", "queue-delete", err)
+		return
+	}
+	server.config.Controller.QueueChanged()
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (server *Server) deleteQueueJobs(writer http.ResponseWriter, request *http.Request) {
+	var body deleteJobsRequest
+	if err := decodeJSON(writer, request, &body); err != nil {
+		server.writeError(writer, http.StatusBadRequest, "invalid_json", "queue-delete", err)
+		return
+	}
+	if len(body.IDs) == 0 {
+		server.writeError(writer, http.StatusUnprocessableEntity, "invalid_ids", "queue-delete", errors.New("at least one queue job id is required"))
+		return
+	}
+	if err := server.config.Application.DeleteQueuedJobs(body.IDs); err != nil {
 		server.writeError(writer, http.StatusConflict, "queue_delete_failed", "queue-delete", err)
 		return
 	}

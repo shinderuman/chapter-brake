@@ -150,6 +150,10 @@ export function canDeleteJob(job, runtime) {
   return !(runtime?.running && runtime.current?.job_id === job.id);
 }
 
+export function deletableQueueJobIDs(jobs, runtime) {
+  return normalizeArray(jobs).filter(job => canDeleteJob(job, runtime)).map(job => job.id);
+}
+
 export function queuePosition(jobIDs, id) {
   return normalizeArray(jobIDs).indexOf(id);
 }
