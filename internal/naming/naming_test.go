@@ -54,6 +54,33 @@ func TestNextIndex(t *testing.T) {
 	}
 }
 
+func TestNextIndexWithSuffixesAndUnnumberedNames(t *testing.T) {
+	got, err := NextIndex("foo", queue.ContainerMKV,
+		[]string{"/output/foo_01_A.mkv", "/output/foo_01_B.mkv", "/output/foo_02_特別編.mkv"},
+		[]string{"foo_02.C.mkv", "foo.mkv", "foo_特別編.mkv", "foo_99_D.mp4"})
+	if err != nil || got != 3 {
+		t.Fatalf("NextIndex() = %d, %v; want 3", got, err)
+	}
+	got, err = NextIndex("foo", queue.ContainerMP4, []string{"foo.mp4", "foo_特別編.mp4"}, nil)
+	if err != nil || got != 1 {
+		t.Fatalf("NextIndex() = %d, %v; want 1", got, err)
+	}
+}
+
+func TestRenameOutput(t *testing.T) {
+	for _, stem := range []string{"foo_01_A", "foo", "番組.特別編 B", " space "} {
+		got, err := RenameOutput("/output/番組/foo_01.mkv", stem)
+		if err != nil || got != "/output/番組/"+stem+".mkv" {
+			t.Fatalf("RenameOutput(%q) = %q, %v", stem, got, err)
+		}
+	}
+	for _, stem := range []string{"", " ", ".", "..", "a/b", "a\x00b"} {
+		if _, err := RenameOutput("/output/foo_01.mp4", stem); err == nil {
+			t.Fatalf("RenameOutput(%q) accepted", stem)
+		}
+	}
+}
+
 func TestOutputPaths(t *testing.T) {
 	tests := []struct {
 		name      string

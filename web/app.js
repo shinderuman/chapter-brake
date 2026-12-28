@@ -11,9 +11,11 @@ import {
   fileSize,
   formatDuration,
   formatProgress,
+  invalidOutputNameIndices,
   moveFileInOrder,
   normalizeArray,
   outputName,
+  outputStem,
   progressPercent,
   queueBulkMoveRequest,
   queueJobState,
@@ -25,7 +27,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=groupnaming1";
+} from "./model.mjs?v=previewnames1";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -93,6 +95,7 @@ const state = {
   groupSetup: null,
   group: null,
   groupNamingConfirmed: false,
+  previewOutputNames: [],
 };
 
 class APIError extends Error {
@@ -1130,6 +1133,7 @@ function renderSubtitles() {
 
 async function buildPreview() {
   state.draft = await api(`/drafts/${state.draft.id}/preview`, { method: "POST" });
+  state.previewOutputNames = state.draft.preview.jobs.map(job => outputStem(job.output));
   state.view = "preview";
 }
 
@@ -1146,13 +1150,14 @@ function renderPreview() {
     ${preview.excluded_final ? `<div class="notice warning">末尾のChapter ${preview.excluded_final.start}は出力されません。</div>` : ""}
     ${preview.excluded_chapters?.length ? `<div class="notice warning">除外チャプター ${escapeHTML(preview.excluded_chapters.join(", "))}</div>` : ""}
     <div class="table-wrap">
-      <table>
+      <table class="preview-table">
         <thead><tr><th>出力</th><th>Chapter</th><th>参考時間</th><th>入力音声</th><th>字幕</th></tr></thead>
-        <tbody>${preview.jobs.map(job => `
-          <tr><td>${escapeHTML(outputName(job.output))}</td><td class="mono">${job.chapter_start}–${job.chapter_end}</td><td class="mono">${formatDuration(job.duration_seconds)}</td><td>${escapeHTML(audioSummary(job))}</td><td>${job.subtitles.length ? escapeHTML(job.subtitles.join(", ")) : "なし"}</td></tr>
+        <tbody>${preview.jobs.map((job, index) => `
+          <tr><td><div class="preview-output-name"><input type="text" name="output-stem" data-output-index="${index}" value="${escapeHTML(state.previewOutputNames[index])}" aria-label="出力ファイル${index + 1}の名前" autocomplete="off" required><span>.${escapeHTML(state.draft.preset.container)}</span></div></td><td class="mono">${job.chapter_start}–${job.chapter_end}</td><td class="mono">${formatDuration(job.duration_seconds)}</td><td>${escapeHTML(audioSummary(job))}</td><td>${job.subtitles.length ? escapeHTML(job.subtitles.join(", ")) : "なし"}</td></tr>
         `).join("")}</tbody>
       </table>
     </div>
+    <div id="preview-name-error" class="notice error" role="alert" hidden>空欄、重複、または無効な出力ファイル名があります。</div>
     ${preview.collisions.length ? `
       <div class="notice error"><strong>既存出力 ${preview.collisions.length}件</strong><br>${preview.collisions.map(path => escapeHTML(path)).join("<br>")}</div>
       <label class="check-row"><input id="overwrite-approved" type="checkbox"><span><strong>既存ファイルの上書きを承認する</strong><small>ジョブ実行時に追加確認せず置き換えます。</small></span></label>
@@ -1162,18 +1167,43 @@ function renderPreview() {
       <button class="button" data-action="add-queue">${state.group ? state.group.index + 1 < state.group.files.length ? "キューへ追加して次のファイルへ" : "キューへ追加して連続登録を完了" : "キューへ追加"}</button>
     </div>
   `;
+  updatePreviewNameValidation();
+}
+
+function updatePreviewNameValidation() {
+  const invalid = invalidOutputNameIndices(state.previewOutputNames);
+  for (const input of main.querySelectorAll('input[name="output-stem"]')) {
+    input.setAttribute("aria-invalid", String(invalid.has(Number(input.dataset.outputIndex))));
+  }
+  main.querySelector("#preview-name-error").hidden = invalid.size === 0;
+  main.querySelector('[data-action="add-queue"]').disabled = invalid.size > 0;
 }
 
 async function addToQueue() {
   if (state.busy) return;
-  const overwriteApproved = document.querySelector("#overwrite-approved")?.checked ?? false;
+  if (invalidOutputNameIndices(state.previewOutputNames).size > 0) return;
+  let overwriteApproved = document.querySelector("#overwrite-approved")?.checked ?? false;
+  const names = [...state.previewOutputNames];
+  const original = state.draft.preview.jobs.map(job => outputStem(job.output));
+  if (names.some((name, index) => name !== original[index])) {
+    const approvedCollisions = new Set(overwriteApproved ? state.draft.preview.collisions : []);
+    await perform(async () => {
+      state.draft = await api(`/drafts/${state.draft.id}/preview/names`, { method: "PUT", body: { names } });
+      state.previewOutputNames = state.draft.preview.jobs.map(job => outputStem(job.output));
+    }, "出力ファイル名を確認中…");
+    if (state.draft.preview.collisions.some(path => !approvedCollisions.has(path))) {
+      render();
+      return;
+    }
+    overwriteApproved = state.draft.preview.collisions.length > 0;
+  }
   const activeGroup = state.group;
   const draft = state.draft;
   await perform(async () => {
     const result = await api(`/drafts/${draft.id}/queue`, {
       method: "POST", body: { overwrite_approved: overwriteApproved },
     });
-    if (activeGroup) state.group = advanceFileGroup(activeGroup, draft, result.added);
+    if (activeGroup) state.group = advanceFileGroup(activeGroup, draft, result);
     state.draft = null;
     state.queue = result.queue;
     if (state.group) {
@@ -1554,6 +1584,10 @@ document.addEventListener("change", event => {
 
 document.addEventListener("input", event => {
   if (event.target.id === "group-base" && state.groupSetup) state.groupSetup.base = event.target.value;
+  if (event.target.matches('input[name="output-stem"]')) {
+    state.previewOutputNames[Number(event.target.dataset.outputIndex)] = event.target.value;
+    updatePreviewNameValidation();
+  }
 });
 
 async function initialize() {

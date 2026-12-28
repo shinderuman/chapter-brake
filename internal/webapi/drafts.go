@@ -50,6 +50,10 @@ type addQueueRequest struct {
 	OverwriteApproved bool `json:"overwrite_approved"`
 }
 
+type previewNamesRequest struct {
+	Names []string `json:"names"`
+}
+
 type draftView struct {
 	ID                string                 `json:"id"`
 	Input             string                 `json:"input"`
@@ -457,6 +461,35 @@ func (server *Server) buildDraftPreview(writer http.ResponseWriter, request *htt
 	server.writeDraft(writer, http.StatusOK, id, state)
 }
 
+func (server *Server) renameDraftPreview(writer http.ResponseWriter, request *http.Request) {
+	var body previewNamesRequest
+	if err := decodeJSON(writer, request, &body); err != nil {
+		server.writeError(writer, http.StatusBadRequest, "invalid_json", "preview-names", err)
+		return
+	}
+	id, state, ok := server.loadDraft(request)
+	if !ok {
+		server.writeError(writer, http.StatusNotFound, "draft_not_found", "preview-names", errors.New("draft does not exist"))
+		return
+	}
+	server.mu.Lock()
+	if server.drafts[id] != state || state.Preview == nil {
+		server.mu.Unlock()
+		server.writeError(writer, http.StatusConflict, "preview_required", "preview-names", errors.New("build a preview before editing output file names"))
+		return
+	}
+	preview, err := server.config.Application.RenamePreview(*state.Preview, body.Names)
+	if err == nil {
+		state.Preview = &preview
+	}
+	server.mu.Unlock()
+	if err != nil {
+		server.writeError(writer, http.StatusUnprocessableEntity, "invalid_output_names", "preview-names", err)
+		return
+	}
+	server.writeDraft(writer, http.StatusOK, id, state)
+}
+
 func (server *Server) addDraftToQueue(writer http.ResponseWriter, request *http.Request) {
 	var body addQueueRequest
 	if err := decodeJSON(writer, request, &body); err != nil {
@@ -469,25 +502,31 @@ func (server *Server) addDraftToQueue(writer http.ResponseWriter, request *http.
 		return
 	}
 	server.mu.Lock()
-	var preview *app.Preview
-	if state.Preview != nil {
-		copied := *state.Preview
-		preview = &copied
-	}
-	server.mu.Unlock()
-	if preview == nil {
+	if server.drafts[id] != state || state.Preview == nil {
+		server.mu.Unlock()
 		server.writeError(writer, http.StatusConflict, "preview_required", "queue-add", errors.New("build and confirm a preview before adding it to the queue"))
+		return
+	}
+	preview := *state.Preview
+	nextIndex, err := preview.NextIndex(state.Draft)
+	if err != nil {
+		server.mu.Unlock()
+		server.writeError(writer, http.StatusUnprocessableEntity, "invalid_output_index", "queue-add", err)
 		return
 	}
 	queueBeforeAdd, err := server.config.Application.Queue()
 	if err != nil {
+		server.mu.Unlock()
 		server.writeError(writer, http.StatusInternalServerError, "queue_read_failed", "queue-add", err)
 		return
 	}
-	if err := server.config.Application.AddPreview(*preview, body.OverwriteApproved); err != nil {
+	if err := server.config.Application.AddPreview(preview, body.OverwriteApproved); err != nil {
+		server.mu.Unlock()
 		server.writeError(writer, http.StatusConflict, "queue_add_failed", "queue-add", err)
 		return
 	}
+	delete(server.drafts, id)
+	server.mu.Unlock()
 	server.config.Controller.QueueChanged()
 	var startErr error
 	if len(queueBeforeAdd.Jobs) == 0 {
@@ -502,15 +541,12 @@ func (server *Server) addDraftToQueue(writer http.ResponseWriter, request *http.
 			return
 		}
 	}
-	server.mu.Lock()
-	delete(server.drafts, id)
-	server.mu.Unlock()
 	q, err := server.config.Application.Queue()
 	if err != nil {
 		server.writeError(writer, http.StatusInternalServerError, "queue_read_failed", "queue", err)
 		return
 	}
-	writeJSON(writer, http.StatusCreated, map[string]any{"added": len(preview.Jobs), "queue": q})
+	writeJSON(writer, http.StatusCreated, map[string]any{"added": len(preview.Jobs), "next_index": nextIndex, "queue": q})
 }
 
 func (server *Server) loadDraft(request *http.Request) (string, *draftState, bool) {

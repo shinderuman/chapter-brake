@@ -237,7 +237,6 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 
 	now := s.now()
 	jobs := make([]queue.Job, len(ranges))
-	var collisions []string
 	for i, chapterRange := range ranges {
 		duration, err := chapterRange.ApproximateDuration(draft.Media.Chapters, draft.Media.Duration)
 		if err != nil {
@@ -260,11 +259,10 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 		if err := jobs[i].Validate(); err != nil {
 			return Preview{}, fmt.Errorf("job %d: %w", i+1, err)
 		}
-		if _, err := os.Stat(outputs[i]); err == nil {
-			collisions = append(collisions, outputs[i])
-		} else if !os.IsNotExist(err) {
-			return Preview{}, fmt.Errorf("stat planned output %s: %w", outputs[i], err)
-		}
+	}
+	collisions, err := previewCollisions(jobs)
+	if err != nil {
+		return Preview{}, err
 	}
 	preview := Preview{Jobs: jobs, Collisions: collisions, ExcludedChapters: slices.Clone(draft.ExcludedChapters)}
 	slices.Sort(preview.ExcludedChapters)
@@ -278,6 +276,65 @@ func (s *Service) BuildPreview(draft Draft) (Preview, error) {
 		}
 	}
 	return preview, nil
+}
+
+func (s *Service) RenamePreview(preview Preview, names []string) (Preview, error) {
+	if len(names) != len(preview.Jobs) {
+		return Preview{}, fmt.Errorf("one output file name is required for each preview job")
+	}
+	jobs := slices.Clone(preview.Jobs)
+	for i, name := range names {
+		output, err := naming.RenameOutput(jobs[i].Output, name)
+		if err != nil {
+			return Preview{}, fmt.Errorf("output %d: %w", i+1, err)
+		}
+		for _, previous := range jobs[:i] {
+			if strings.EqualFold(previous.Output, output) {
+				return Preview{}, fmt.Errorf("duplicate output file name %q", name)
+			}
+		}
+		jobs[i].Output = output
+		if err := jobs[i].Validate(); err != nil {
+			return Preview{}, fmt.Errorf("output %d: %w", i+1, err)
+		}
+	}
+	collisions, err := previewCollisions(jobs)
+	if err != nil {
+		return Preview{}, err
+	}
+	preview.Jobs = jobs
+	preview.Collisions = collisions
+	return preview, nil
+}
+
+func previewCollisions(jobs []queue.Job) ([]string, error) {
+	var collisions []string
+	for _, job := range jobs {
+		info, err := os.Stat(job.Output)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stat planned output %s: %w", job.Output, err)
+		}
+		if input, err := os.Stat(job.Input); err == nil && os.SameFile(input, info) {
+			return nil, fmt.Errorf("output %q refers to the input file", job.Output)
+		}
+		collisions = append(collisions, job.Output)
+	}
+	return collisions, nil
+}
+
+func (preview Preview) NextIndex(draft Draft) (int, error) {
+	outputs := make([]string, len(preview.Jobs))
+	for i, job := range preview.Jobs {
+		outputs[i] = job.Output
+	}
+	next, err := naming.NextIndex(draft.Base, draft.Preset.Container, outputs, nil)
+	if err != nil {
+		return 0, err
+	}
+	return max(draft.StartIndex, next), nil
 }
 
 // ChapterRanges は除外を適用した、HandBrakeCLIへ渡せる連続範囲を返す。

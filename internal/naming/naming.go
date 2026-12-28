@@ -69,6 +69,16 @@ func OutputPaths(directory, base string, start, count int, container queue.Conta
 	return paths, nil
 }
 
+func RenameOutput(path, stem string) (string, error) {
+	if strings.TrimSpace(stem) == "" {
+		return "", fmt.Errorf("output file name must not be empty")
+	}
+	if _, err := validateBase(stem); err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), stem+filepath.Ext(path)), nil
+}
+
 func validateBase(base string) (string, error) {
 	if base == "" || base == "." || base == ".." {
 		return "", fmt.Errorf("invalid output base %q", base)
@@ -89,13 +99,11 @@ func matchingIndex(filename, base, extension string) (int, bool) {
 		return 0, false
 	}
 	digits := strings.TrimPrefix(stem, prefix)
+	if end := strings.IndexFunc(digits, func(char rune) bool { return char < '0' || char > '9' }); end >= 0 {
+		digits = digits[:end]
+	}
 	if digits == "" {
 		return 0, false
-	}
-	for _, char := range digits {
-		if char < '0' || char > '9' {
-			return 0, false
-		}
 	}
 	number, err := strconv.Atoi(digits)
 	if err != nil || number < 0 {

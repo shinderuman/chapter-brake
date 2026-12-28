@@ -305,6 +305,78 @@ func TestDraftWorkflowAndQueueOperations(t *testing.T) {
 	_ = response.Body.Close()
 }
 
+func TestDraftOutputNamesAndNextIndex(t *testing.T) {
+	handler, service, _, input := testHandler(t)
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	response := requestJSON(t, httpServer.URL, http.MethodPost, "/api/drafts", map[string]any{"input": input})
+	assertStatus(t, response, http.StatusCreated)
+	var draft draftView
+	decodeResponse(t, response, &draft)
+	path := "/api/drafts/" + draft.ID
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/preset", presetRequest{Name: "My MKV", Source: "curated"})
+	assertStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/naming", namingRequest{Base: "foo", StartIndex: 1})
+	assertStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/chapters", chaptersRequest{Interval: "10:00", SelectedChapters: []int{1, 2, 3, 4}})
+	assertStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path+"/preview", map[string]any{})
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &draft)
+	if draft.Preview == nil || len(draft.Preview.Jobs) != 4 {
+		t.Fatalf("preview = %#v", draft.Preview)
+	}
+	original := draft.Preview.Jobs
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/preview/names", previewNamesRequest{Names: []string{"same", "same", "a", "b"}})
+	assertStatus(t, response, http.StatusUnprocessableEntity)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodGet, path, nil)
+	decodeResponse(t, response, &draft)
+	if draft.Preview.Jobs[0].Output != original[0].Output {
+		t.Fatal("invalid names changed the preview")
+	}
+	directory := filepath.Dir(original[0].Output)
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	collision := filepath.Join(directory, "foo_02_B.mkv")
+	if err := os.WriteFile(collision, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"foo_01_A", "foo_01_B", "foo_02_A", "foo_02_B"}
+	response = requestJSON(t, httpServer.URL, http.MethodPut, path+"/preview/names", previewNamesRequest{Names: names})
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &draft)
+	if len(draft.Preview.Collisions) != 1 || draft.Preview.Collisions[0] != collision {
+		t.Fatalf("collisions = %v", draft.Preview.Collisions)
+	}
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path+"/queue", addQueueRequest{})
+	assertStatus(t, response, http.StatusConflict)
+	_ = response.Body.Close()
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path+"/queue", addQueueRequest{OverwriteApproved: true})
+	assertStatus(t, response, http.StatusCreated)
+	var result struct {
+		Added     int `json:"added"`
+		NextIndex int `json:"next_index"`
+	}
+	decodeResponse(t, response, &result)
+	if result.Added != 4 || result.NextIndex != 3 {
+		t.Fatalf("result = %#v", result)
+	}
+	q, err := service.Queue()
+	if err != nil || len(q.Jobs) != 4 {
+		t.Fatalf("queue = %#v, error = %v", q, err)
+	}
+	for i, job := range q.Jobs {
+		if job.ID != original[i].ID || job.Output != filepath.Join(directory, names[i]+".mkv") {
+			t.Fatalf("job %d = %#v", i, job)
+		}
+	}
+}
+
 func TestDraftChapterExclusions(t *testing.T) {
 	handler, _, _, input := testHandler(t)
 	httpServer := httptest.NewServer(handler)

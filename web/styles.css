@@ -444,6 +444,12 @@ th, td { padding: 12px 13px; border-bottom: 1px solid var(--line); white-space: 
 tr:last-child td { border-bottom: 0; }
 td:last-child { width: 100%; white-space: normal; }
 td.mono, th.mono { font-family: ui-monospace, "SFMono-Regular", monospace; }
+.preview-table td:first-child { width: 100%; }
+.preview-table td:last-child { width: auto; }
+.preview-output-name { display: flex; align-items: center; gap: 6px; min-width: 220px; }
+.preview-output-name input { flex: 1; min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: #0c0f12; color: var(--text); }
+.preview-output-name span { color: var(--muted); }
+.preview-output-name input[aria-invalid="true"] { border-color: var(--red); }
 tr.selected-output { background: rgb(231 255 70 / 5%); }
 #chapters-form tbody tr[data-chapter] { cursor: pointer; }
 tr.excluded-chapter { background: rgb(255 111 115 / 9%); color: var(--muted); }

@@ -121,11 +121,17 @@ test("group naming is initialized before preset calculation and advances after s
   assert.match(naming, /<input id="base-name"[^>]*>/);
   assert.match(naming, /<input id="start-index"[^>]*>/);
   assert.doesNotMatch(naming, /readonly|disabled/);
-  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?state\.group = advanceFileGroup\(activeGroup, draft, result\.added\)/);
+  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?state\.group = advanceFileGroup\(activeGroup, draft, result\)/);
   assert.match(appSource, /state\.view = "group-input";[\s\S]*?const directory = activeGroup\?\.parentDirectory \?\? state\.lastInputDirectory/);
   assert.match(appSource, /"キューへ追加中…"\);[\s\S]*?await analyzeFile\(state\.group\.files\[state\.group\.index\]\.Path\)/);
 });
 
+test("preview filenames are independently editable and changed collisions require confirmation", () => {
+  assert.match(appSource, /<input type="text" name="output-stem" data-output-index="\$\{index\}"[^>]*><span>\.\$\{escapeHTML\(state\.draft\.preset\.container\)\}<\/span>/);
+  assert.match(appSource, /state\.previewOutputNames\[Number\(event\.target\.dataset\.outputIndex\)\] = event\.target\.value/);
+  assert.match(appSource, /\/preview\/names`, \{ method: "PUT", body: \{ names \} \}/);
+  assert.match(appSource, /state\.draft\.preview\.collisions\.some\(path => !approvedCollisions\.has\(path\)\)[\s\S]*?render\(\);\s*return;/);
+});
 test("registered folder badges follow queue updates without replacing the file list", () => {
   assert.match(appSource, /const isFolder = entry\.IsDir && entry\.Name !== "\.\.\/"/);
   assert.match(appSource, /const registered = isFolder && registeredDirectories\.has\(entry\.Path\)/);

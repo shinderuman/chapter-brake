@@ -30,6 +30,7 @@ type Application interface {
 	Analyze(context.Context, string) (app.Draft, error)
 	InitializeNaming(*app.Draft) error
 	BuildPreview(app.Draft) (app.Preview, error)
+	RenamePreview(app.Preview, []string) (app.Preview, error)
 	AddPreview(app.Preview, bool) error
 	Queue() (queue.Queue, error)
 	DeleteQueuedJob(string) error
@@ -176,6 +177,7 @@ func (server *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/drafts/{id}/audio", server.setDraftAudio)
 	mux.HandleFunc("PUT /api/drafts/{id}/subtitles", server.setDraftSubtitles)
 	mux.HandleFunc("POST /api/drafts/{id}/preview", server.buildDraftPreview)
+	mux.HandleFunc("PUT /api/drafts/{id}/preview/names", server.renameDraftPreview)
 	mux.HandleFunc("POST /api/drafts/{id}/queue", server.addDraftToQueue)
 	mux.HandleFunc("GET /api/queue", server.getQueue)
 	mux.HandleFunc("GET /api/queue/{id}", server.getQueueJob)

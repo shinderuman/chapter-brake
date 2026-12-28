@@ -337,6 +337,61 @@ func TestBuildAndAddPreview(t *testing.T) {
 	}
 }
 
+func TestRenamePreview(t *testing.T) {
+	service, draft, store := testService(t)
+	draft.Preset = handbrake.CuratedPresets()[1]
+	draft.SelectedChapters = []int{2, 3}
+	draft.StartIndex = 1
+	preview, err := service.BuildPreview(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Dir(preview.Jobs[0].Output)
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	first := filepath.Join(directory, "番組_01_A.mkv")
+	second := filepath.Join(directory, "番組_01_特別編.mkv")
+	if err := os.WriteFile(second, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range [][]string{{"wrong count"}, {"same", "SAME"}, {"valid", "../outside"}, {"valid", ""}} {
+		if _, err := service.RenamePreview(preview, names); err == nil {
+			t.Fatalf("RenamePreview(%v) accepted", names)
+		}
+	}
+	renamed, err := service.RenamePreview(preview, []string{"番組_01_A", "番組_01_特別編"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(renamed.Collisions, []string{second}) {
+		t.Fatalf("collisions = %v", renamed.Collisions)
+	}
+	for i, output := range []string{first, second} {
+		want := preview.Jobs[i]
+		want.Output = output
+		if !reflect.DeepEqual(renamed.Jobs[i], want) || preview.Jobs[i].Output == output {
+			t.Fatalf("job %d changed unexpectedly: %#v", i, renamed.Jobs[i])
+		}
+	}
+	if next, err := renamed.NextIndex(draft); err != nil || next != 2 {
+		t.Fatalf("NextIndex() = %d, %v; want 2", next, err)
+	}
+	unnumbered, err := service.RenamePreview(renamed, []string{"番組", "特別編"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := unnumbered.NextIndex(draft); err != nil || next != 1 || len(unnumbered.Collisions) != 0 {
+		t.Fatalf("unnumbered preview = %#v, next = %d, error = %v", unnumbered, next, err)
+	}
+	if err := service.AddPreview(renamed, false); err == nil || len(store.q.Jobs) != 0 {
+		t.Fatal("added preview without overwrite approval")
+	}
+	if err := service.AddPreview(renamed, true); err != nil || !reflect.DeepEqual(store.q.Jobs, renamed.Jobs) {
+		t.Fatalf("queue = %#v, error = %v", store.q.Jobs, err)
+	}
+}
+
 func TestBuildPreviewWithChapterExclusions(t *testing.T) {
 	service, draft, store := testService(t)
 	draft.Media.Chapters = make([]media.Chapter, 21)

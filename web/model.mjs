@@ -187,6 +187,28 @@ export function outputName(path) {
   return path.split("/").filter(Boolean).at(-1) ?? path;
 }
 
+export function outputStem(path) {
+  const name = outputName(path);
+  const extension = name.lastIndexOf(".");
+  return extension < 0 ? name : name.slice(0, extension);
+}
+
+export function invalidOutputNameIndices(names) {
+  const invalid = new Set();
+  const seen = new Map();
+  names.forEach((name, index) => {
+    if (!name.trim() || name === "." || name === ".." || name.includes("/") || name.includes("\0")) invalid.add(index);
+    const key = name.normalize("NFC").toLowerCase();
+    if (seen.has(key)) {
+      invalid.add(seen.get(key));
+      invalid.add(index);
+    } else {
+      seen.set(key, index);
+    }
+  });
+  return invalid;
+}
+
 export function moveFileInOrder(files, from, to) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= files.length || to < 0 || to >= files.length || from === to) return files;
   const reordered = [...files];
@@ -233,10 +255,10 @@ export function defaultGroupBase(folders) {
   return !title || title === "." || title === ".." ? firstName : title;
 }
 
-export function advanceFileGroup(group, draft, addedCount) {
+export function advanceFileGroup(group, draft, result) {
   const index = group.index + 1;
   if (index >= group.files.length) return null;
-  return { ...group, index, base: draft.base, nextIndex: draft.start_index + addedCount, chapterInterval: draft.chapter_interval };
+  return { ...group, index, base: draft.base, nextIndex: result.next_index ?? draft.start_index + result.added, chapterInterval: draft.chapter_interval };
 }
 
 export function registeredInputDirectories(queue) {
