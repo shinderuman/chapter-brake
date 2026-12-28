@@ -187,6 +187,29 @@ func (s *Store) MoveJobTo(id string, destination int) error {
 	return s.save(next)
 }
 
+func (s *Store) MoveJobsBefore(ids []string, beforeID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, id := range ids {
+		if s.activeID != "" && s.activeID == id {
+			return fmt.Errorf("queue job %q is currently running", id)
+		}
+	}
+	if s.activeID != "" && s.activeID == beforeID {
+		return fmt.Errorf("cannot move queued jobs ahead of the running job")
+	}
+	q, err := s.load()
+	if err != nil {
+		return err
+	}
+	next, err := q.MoveJobsBefore(ids, beforeID)
+	if err != nil {
+		return err
+	}
+	return s.save(next)
+}
+
 func (s *Store) ClaimHead() (Job, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

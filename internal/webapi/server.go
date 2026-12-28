@@ -37,6 +37,7 @@ type Application interface {
 	ClearCompletedJobs() error
 	MoveQueuedJob(string, int) error
 	MoveQueuedJobTo(string, int) error
+	MoveQueuedJobsBefore([]string, string) error
 	CurrentSettings() config.Settings
 	UpdateSettings(config.Settings) error
 }
@@ -182,6 +183,7 @@ func (server *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/queue/jobs/bulk", server.deleteQueueJobs)
 	mux.HandleFunc("DELETE /api/queue/completed/all", server.clearCompletedJobs)
 	mux.HandleFunc("POST /api/queue/{id}/move", server.moveQueueJob)
+	mux.HandleFunc("POST /api/queue/jobs/bulk/move", server.moveQueueJobs)
 	mux.HandleFunc("POST /api/queue/start", server.startQueue)
 	mux.HandleFunc("POST /api/queue/encoding/pause", server.pauseEncoding)
 	mux.HandleFunc("POST /api/queue/encoding/resume", server.resumeEncoding)

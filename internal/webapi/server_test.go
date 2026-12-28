@@ -573,6 +573,83 @@ func TestBulkDeleteWaitingJobs(t *testing.T) {
 	}
 }
 
+func TestBulkMoveWaitingJobs(t *testing.T) {
+	handler, service, controller, input := testHandler(t)
+	store := service.QueueStore.(*queue.Store)
+	jobs := make([]queue.Job, 0, 6)
+	for _, id := range []string{"active", "first", "middle", "second", "last", "completed"} {
+		jobs = append(jobs, queue.Job{
+			ID: id, CreatedAt: time.Now(), Input: input,
+			Output: filepath.Join(service.OutputDirectory, id+".mkv"),
+			Preset: "My MKV", Container: queue.ContainerMKV, ChapterStart: 1, ChapterEnd: 1,
+			AudioSelections: []queue.AudioSelection{}, Subtitles: []int{},
+		})
+	}
+	if err := store.Save(queue.Queue{Version: queue.Version, Jobs: jobs[:5], Completed: jobs[5:]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.ClaimHead(); err != nil || !ok {
+		t.Fatalf("ClaimHead() = %t, %v", ok, err)
+	}
+	controller.snapshot.Running = true
+	controller.snapshot.Current = &control.Current{JobID: "active"}
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	const path = "/api/queue/jobs/bulk/move"
+	assertOrder := func(want string) {
+		t.Helper()
+		q, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]string, 0, len(q.Jobs))
+		for _, job := range q.Jobs {
+			ids = append(ids, job.ID)
+		}
+		if strings.Join(ids, ",") != want || len(q.Completed) != 1 || q.Completed[0].ID != "completed" {
+			t.Fatalf("queue = %v, completed = %v, want %s", ids, q.Completed, want)
+		}
+	}
+	for _, test := range []struct {
+		ids    []string
+		before string
+	}{
+		{[]string{"first", "active"}, "last"},
+		{[]string{"first", "completed"}, "last"},
+		{[]string{"first", "missing"}, "last"},
+		{[]string{"first", "first"}, "last"},
+		{[]string{"first", "second"}, "active"},
+		{[]string{"first", "second"}, "second"},
+		{[]string{"first", "second"}, "missing"},
+	} {
+		response := requestJSON(t, httpServer.URL, http.MethodPost, path, moveJobsRequest{IDs: test.ids, BeforeID: &test.before})
+		assertStatus(t, response, http.StatusConflict)
+		_ = response.Body.Close()
+		assertOrder("active,first,middle,second,last")
+	}
+	response := requestJSON(t, httpServer.URL, http.MethodPost, path, moveJobsRequest{IDs: []string{"first"}})
+	assertStatus(t, response, http.StatusUnprocessableEntity)
+	_ = response.Body.Close()
+	assertOrder("active,first,middle,second,last")
+
+	changed := controller.Changes()
+	before := "middle"
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path, moveJobsRequest{IDs: []string{"second", "first"}, BeforeID: &before})
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	assertOrder("active,first,second,middle,last")
+	select {
+	case <-changed:
+	default:
+		t.Fatal("bulk movement did not notify queue observers")
+	}
+	before = ""
+	response = requestJSON(t, httpServer.URL, http.MethodPost, path, moveJobsRequest{IDs: []string{"first", "second"}, BeforeID: &before})
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	assertOrder("active,middle,last,first,second")
+}
+
 var runnerJobError = runner.JobError{
 	JobID: "job-1", Stage: "handbrake", LogPath: "/logs/job.log", Err: errors.New("failed"),
 }

@@ -188,6 +188,13 @@ test("waiting jobs can be checked and deleted in one confirmed bulk API request"
   assert.match(appSource, /async function deleteSelectedJobs\(\)[\s\S]*?askConfirmation\([\s\S]*?queueAction\("\/queue\/jobs\/bulk", \{ method: "DELETE", body: \{ ids \} \}\)/);
 });
 
+test("dragging a checked job moves the selected jobs with a single request", () => {
+  assert.match(appSource, /onStart: event => \{[\s\S]*?state\.selectedQueueJobIDs\.has\(id\)[\s\S]*?job\.id/);
+  assert.match(appSource, /queueBulkMoveRequest\(jobIDs, id, draggedIDs\)/);
+  assert.match(appSource, /queueAction\("\/queue\/jobs\/bulk\/move", \{ method: "POST", body: bulk \}\)/);
+  assert.match(appSource, /else \{\s*await queueAction\(`\/queue\/\$\{encodeURIComponent\(id\)\}\/move`/);
+});
+
 test("job detail uses native dialog form close behavior", () => {
   assert.match(indexSource, /<dialog id="job-dialog"[\s\S]*?<form method="dialog">/);
   assert.match(indexSource, /type="submit" value="close" aria-label="詳細を閉じる"/);

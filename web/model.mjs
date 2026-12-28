@@ -255,6 +255,14 @@ export function queuePosition(jobIDs, id) {
   return normalizeArray(jobIDs).indexOf(id);
 }
 
+export function queueBulkMoveRequest(jobIDs, draggedID, selectedIDs) {
+  const selected = new Set(selectedIDs);
+  const position = queuePosition(jobIDs, draggedID);
+  if (position < 0 || !selected.has(draggedID) || selected.size < 2) return null;
+  const beforeID = jobIDs.slice(position + 1).find(id => !selected.has(id));
+  return { ids: [...selected], before_id: beforeID ?? "" };
+}
+
 export function settingsPayload(values) {
   return {
     input_directory: String(values.input_directory ?? ""),

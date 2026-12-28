@@ -20,6 +20,11 @@ type deleteJobsRequest struct {
 	IDs []string `json:"ids"`
 }
 
+type moveJobsRequest struct {
+	IDs      []string `json:"ids"`
+	BeforeID *string  `json:"before_id"`
+}
+
 func (server *Server) getQueue(writer http.ResponseWriter, _ *http.Request) {
 	q, err := server.config.Application.Queue()
 	if err != nil {
@@ -139,6 +144,24 @@ func (server *Server) moveQueueJob(writer http.ResponseWriter, request *http.Req
 	}
 	server.config.Controller.QueueChanged()
 	server.getQueue(writer, request)
+}
+
+func (server *Server) moveQueueJobs(writer http.ResponseWriter, request *http.Request) {
+	var body moveJobsRequest
+	if err := decodeJSON(writer, request, &body); err != nil {
+		server.writeError(writer, http.StatusBadRequest, "invalid_json", "queue-move", err)
+		return
+	}
+	if len(body.IDs) == 0 || body.BeforeID == nil {
+		server.writeError(writer, http.StatusUnprocessableEntity, "invalid_move", "queue-move", errors.New("queue job ids and before_id are required"))
+		return
+	}
+	if err := server.config.Application.MoveQueuedJobsBefore(body.IDs, *body.BeforeID); err != nil {
+		server.writeError(writer, http.StatusConflict, "queue_move_failed", "queue-move", err)
+		return
+	}
+	server.config.Controller.QueueChanged()
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 func (server *Server) startQueue(writer http.ResponseWriter, _ *http.Request) {

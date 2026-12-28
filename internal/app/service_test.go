@@ -61,6 +61,14 @@ func (s *serviceStore) MoveJobTo(id string, destination int) error {
 	return err
 }
 
+func (s *serviceStore) MoveJobsBefore(ids []string, beforeID string) error {
+	next, err := s.q.MoveJobsBefore(ids, beforeID)
+	if err == nil {
+		s.q = next
+	}
+	return err
+}
+
 type serviceScanner struct {
 	info media.Info
 }

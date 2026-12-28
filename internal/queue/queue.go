@@ -321,3 +321,43 @@ func (q Queue) MoveJobTo(id string, destination int) (Queue, error) {
 	}
 	return next, nil
 }
+
+// MoveJobsBefore は指定されたジョブを元の順序を保って一か所に移動する。
+// beforeID が空なら末尾へ移動する。
+func (q Queue) MoveJobsBefore(ids []string, beforeID string) (Queue, error) {
+	remaining, err := q.RemoveJobs(ids)
+	if err != nil {
+		return Queue{}, err
+	}
+	destination := len(remaining.Jobs)
+	if beforeID != "" {
+		destination = -1
+		for i, job := range remaining.Jobs {
+			if job.ID == beforeID {
+				destination = i
+				break
+			}
+		}
+		if destination < 0 {
+			return Queue{}, fmt.Errorf("invalid queue move destination %q", beforeID)
+		}
+	}
+	selected := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		selected[id] = struct{}{}
+	}
+	jobs := make([]Job, 0, len(q.Jobs))
+	jobs = append(jobs, remaining.Jobs[:destination]...)
+	for _, job := range q.Jobs {
+		if _, ok := selected[job.ID]; ok {
+			jobs = append(jobs, job)
+		}
+	}
+	jobs = append(jobs, remaining.Jobs[destination:]...)
+	next := q
+	next.Jobs = jobs
+	if err := next.Validate(); err != nil {
+		return Queue{}, err
+	}
+	return next, nil
+}

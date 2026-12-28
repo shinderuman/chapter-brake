@@ -28,6 +28,7 @@ type QueueStore interface {
 	ClearCompleted() error
 	MoveJob(string, int) error
 	MoveJobTo(string, int) error
+	MoveJobsBefore([]string, string) error
 }
 
 type Scanner interface {
@@ -356,6 +357,13 @@ func (s *Service) MoveQueuedJobTo(id string, destination int) error {
 		return fmt.Errorf("queue store is nil")
 	}
 	return s.QueueStore.MoveJobTo(id, destination)
+}
+
+func (s *Service) MoveQueuedJobsBefore(ids []string, beforeID string) error {
+	if s.QueueStore == nil {
+		return fmt.Errorf("queue store is nil")
+	}
+	return s.QueueStore.MoveJobsBefore(ids, beforeID)
 }
 
 func (s *Service) CurrentSettings() config.Settings {

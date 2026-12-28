@@ -19,6 +19,7 @@ import {
   normalizeArray,
   outputName,
   progressPercent,
+  queueBulkMoveRequest,
   queueJobState,
   queuePosition,
   queueProgress,
@@ -223,6 +224,15 @@ test("queue position and settings request", () => {
     output_directory: "/output",
     chapter_interval: "23:40",
   });
+});
+
+test("bulk movement uses the next unselected job as the destination", () => {
+  const selected = ["b", "d"];
+  assert.deepEqual(queueBulkMoveRequest(["a", "d", "b", "c", "e"], "d", selected), { ids: selected, before_id: "c" });
+  assert.deepEqual(queueBulkMoveRequest(["a", "c", "d", "e", "b"], "b", selected), { ids: selected, before_id: "" });
+  assert.deepEqual(queueBulkMoveRequest(["a", "b", "c", "d", "e"], "b", selected), { ids: selected, before_id: "c" });
+  assert.equal(queueBulkMoveRequest(["a", "b", "d", "c"], "c", selected), null);
+  assert.equal(queueBulkMoveRequest(["a", "b"], "b", ["b"]), null);
 });
 
 test("chapter output durations follow the current checkbox selection", () => {
