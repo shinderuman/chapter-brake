@@ -9,6 +9,7 @@ import {
   chapterOutputDurations,
   chapterOutputRanges,
   createAnalysisID,
+  defaultGroupBase,
   deletableQueueJobIDs,
   encodingSpeedView,
   fileSize,
@@ -35,6 +36,16 @@ test("folder groups use the explicit order independently of folder names", () =>
   assert.equal(folders[0].Path, "/input/A 下");
   assert.equal(moveFolderInOrder(reordered, 0, -1), reordered);
   assert.equal(moveFolderInOrder(reordered, 1, 1), reordered);
+});
+
+test("group title uses the longest common text of the first two selected folders only", () => {
+  assert.equal(defaultGroupBase([{Name: "A 下/"}, {Name: "A 上/"}, {Name: "別作品/"}]), "A");
+  assert.equal(defaultGroupBase([{Name: "A-1/"}, {Name: "A-2/"}]), "A");
+  assert.equal(defaultGroupBase([{Name: "上 作品名/"}, {Name: "下 作品名/"}]), "作品名");
+  assert.equal(defaultGroupBase([{Name: "X 共通タイトル 1/"}, {Name: "Y 共通タイトル 2/"}]), "共通タイトル");
+  assert.equal(defaultGroupBase([{Name: "がくえん 1/"}, {Name: "がくえん 2/"}]), "がくえん");
+  assert.equal(defaultGroupBase([{Name: "ABC/"}, {Name: "XYZ/"}]), "");
+  assert.equal(defaultGroupBase([{Name: "A/"}, {Name: "B/"}, {Name: "A/"}]), "");
 });
 
 test("folder group advances only one folder and carries the actual registered output count", () => {

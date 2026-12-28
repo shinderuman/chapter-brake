@@ -90,7 +90,7 @@ test("file navigation remembers a directory's selected path and scroll position"
 
 test("multiple folder selections open an explicit order and title setup before starting the workflow", () => {
   assert.match(appSource, /if \(folders\.length === 1\) \{\s*await openFiles\(folders\[0\]\.Path\)/);
-  assert.match(appSource, /state\.groupSetup = \{ parentDirectory: state\.files\.directory, folders, base: "" \}/);
+  assert.match(appSource, /state\.groupSetup = \{ parentDirectory: state\.files\.directory, folders, base: defaultGroupBase\(folders\) \}/);
   assert.match(appSource, /state\.view = "group-order"/);
   assert.match(appSource, /id="group-order-form"[\s\S]*?id="group-base"[\s\S]*?id="group-folder-list"/);
   assert.match(appSource, /state\.groupSetup\.folders = moveFolderInOrder\(/);

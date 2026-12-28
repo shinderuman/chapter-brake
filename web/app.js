@@ -5,6 +5,7 @@ import {
   canDeleteJob,
   chapterOutputDurations,
   createAnalysisID,
+  defaultGroupBase,
   deletableQueueJobIDs,
   encodingSpeedView,
   fileSize,
@@ -22,7 +23,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=fd074e2";
+} from "./model.mjs?v=298874d";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -604,7 +605,7 @@ async function openSelectedFolders() {
   }
   if (folders.length < 2) return;
   rememberFileScroll(folders.at(-1).Path);
-  state.groupSetup = { parentDirectory: state.files.directory, folders, base: "" };
+  state.groupSetup = { parentDirectory: state.files.directory, folders, base: defaultGroupBase(folders) };
   state.view = "group-order";
   render();
   window.scrollTo(0, 0);

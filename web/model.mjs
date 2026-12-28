@@ -195,6 +195,26 @@ export function moveFolderInOrder(folders, from, to) {
   return reordered;
 }
 
+export function defaultGroupBase(folders) {
+  // 選択順の最初の2件だけから、最長の連続した共通文字列を探す。
+  const first = Array.from((folders[0]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
+  const second = Array.from((folders[1]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
+  const matches = new Array(second.length + 1).fill(0);
+  let longest = 0;
+  let end = 0;
+  for (let i = 1; i <= first.length; i++) {
+    for (let j = second.length; j > 0; j--) {
+      matches[j] = first[i - 1] === second[j - 1] ? matches[j - 1] + 1 : 0;
+      if (matches[j] > longest) {
+        longest = matches[j];
+        end = i;
+      }
+    }
+  }
+  const title = first.slice(end - longest, end).join("").replace(/^[\s_-]+|[\s_-]+$/g, "");
+  return title === "." || title === ".." ? "" : title;
+}
+
 export function advanceFolderGroup(group, startIndex, addedCount, chapterInterval) {
   const index = group.index + 1;
   if (index >= group.folders.length) return { group: null, directory: group.parentDirectory };
