@@ -25,7 +25,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=groupfile1";
+} from "./model.mjs?v=groupfile2";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");

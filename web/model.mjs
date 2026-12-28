@@ -212,9 +212,10 @@ export function selectedGroupFiles(folders, selectedPaths, previousOrder = []) {
 }
 
 export function defaultGroupBase(folders) {
-  if (folders.length === 1) return folders[0].Name.replace(/\/$/, "");
+  const firstName = (folders[0]?.Name ?? "").replace(/\/$/, "");
+  if (folders.length < 2) return firstName;
   // 選択順の最初の2件だけから、最長の連続した共通文字列を探す。
-  const first = Array.from((folders[0]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
+  const first = Array.from(firstName.normalize("NFC"));
   const second = Array.from((folders[1]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
   const matches = new Array(second.length + 1).fill(0);
   let longest = 0;
@@ -229,7 +230,7 @@ export function defaultGroupBase(folders) {
     }
   }
   const title = first.slice(end - longest, end).join("").replace(/^[\s_-]+|[\s_-]+$/g, "");
-  return title === "." || title === ".." ? "" : title;
+  return !title || title === "." || title === ".." ? firstName : title;
 }
 
 export function advanceFileGroup(group, startIndex, addedCount, chapterInterval) {

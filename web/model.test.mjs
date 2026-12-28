@@ -58,8 +58,11 @@ test("group title uses the longest common text of the first two selected folders
   assert.equal(defaultGroupBase([{Name: "上 作品名/"}, {Name: "下 作品名/"}]), "作品名");
   assert.equal(defaultGroupBase([{Name: "X 共通タイトル 1/"}, {Name: "Y 共通タイトル 2/"}]), "共通タイトル");
   assert.equal(defaultGroupBase([{Name: "がくえん 1/"}, {Name: "がくえん 2/"}]), "がくえん");
-  assert.equal(defaultGroupBase([{Name: "ABC/"}, {Name: "XYZ/"}]), "");
-  assert.equal(defaultGroupBase([{Name: "A/"}, {Name: "B/"}, {Name: "A/"}]), "");
+  assert.equal(defaultGroupBase([{Name: "ABC/"}, {Name: "XYZ/"}]), "ABC");
+  assert.equal(defaultGroupBase([{Name: "A/"}, {Name: "B/"}, {Name: "A/"}]), "A");
+  assert.equal(defaultGroupBase([{Name: "B/"}, {Name: "A/"}]), "B");
+  assert.equal(defaultGroupBase([{Name: "A-1/"}, {Name: "B-2/"}]), "A-1");
+  assert.equal(defaultGroupBase([{Name: "A.1/"}, {Name: "B.2/"}]), "A.1");
   assert.equal(defaultGroupBase([{Name: "A 下/"}]), "A 下");
 });
 
