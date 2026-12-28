@@ -25,7 +25,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=chapterrow1";
+} from "./model.mjs?v=groupnaming1";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -92,6 +92,7 @@ const state = {
   selectedQueueJobIDs: new Set(),
   groupSetup: null,
   group: null,
+  groupNamingConfirmed: false,
 };
 
 class APIError extends Error {
@@ -509,10 +510,11 @@ function decorateWorkflow() {
   if (state.group) {
     const group = state.group;
     const file = group.files[group.index];
+    const base = state.draft?.preset ? state.draft.base : group.base;
     const startIndex = state.draft?.preset ? state.draft.start_index : group.nextIndex;
     const banner = document.createElement("div");
     banner.className = "group-progress";
-    banner.innerHTML = `<div><strong>連続登録 ${group.index + 1} / ${group.files.length}</strong><span>${escapeHTML(group.base)} · ${escapeHTML(file.FolderName)}${escapeHTML(file.Name)}</span>${startIndex !== null ? `<span>開始番号 ${startIndex}</span>` : ""}</div><button class="button tiny secondary" data-action="end-group">連続登録を終了</button>`;
+    banner.innerHTML = `<div><strong>連続登録 ${group.index + 1} / ${group.files.length}</strong><span>${escapeHTML(base)} · ${escapeHTML(file.FolderName)}${escapeHTML(file.Name)}</span>${startIndex !== null ? `<span>開始番号 ${startIndex}</span>` : ""}</div><button class="button tiny secondary" data-action="end-group">連続登録を終了</button>`;
     content.prepend(banner);
   }
   const rail = document.createElement("nav");
@@ -838,6 +840,7 @@ async function analyzeFile(path) {
     }
     const payload = await api("/presets");
     state.draft = draft;
+    state.groupNamingConfirmed = false;
     state.presets = normalizeArray(payload.presets);
     state.presetSource = "curated";
     state.view = "presets";
@@ -875,8 +878,10 @@ async function loadPresetSource(source) {
 
 async function choosePreset(name, source) {
   await perform(async () => {
-    if (state.group) {
-      // 共通ベース名を設定してから既存APIの開始番号計算を使う。
+    const confirmedNaming = state.group && state.groupNamingConfirmed
+      ? { base: state.draft.base, start_index: state.draft.start_index }
+      : null;
+    if (state.group && !state.draft.preset) {
       state.draft = await api(`/drafts/${state.draft.id}/naming`, {
         method: "PUT", body: { base: state.group.base, start_index: state.group.nextIndex ?? 1 },
       });
@@ -884,9 +889,13 @@ async function choosePreset(name, source) {
     state.draft = await api(`/drafts/${state.draft.id}/preset`, {
       method: "PUT", body: { name, source },
     });
-    if (state.group?.nextIndex > state.draft.start_index) {
+    if (confirmedNaming) {
       state.draft = await api(`/drafts/${state.draft.id}/naming`, {
-        method: "PUT", body: { base: state.group.base, start_index: state.group.nextIndex },
+        method: "PUT", body: confirmedNaming,
+      });
+    } else if (state.group?.nextIndex > state.draft.start_index) {
+      state.draft = await api(`/drafts/${state.draft.id}/naming`, {
+        method: "PUT", body: { base: state.draft.base, start_index: state.group.nextIndex },
       });
     }
     state.view = "naming";
@@ -900,8 +909,8 @@ function renderNaming() {
     ${pageHeader("STEP 03", "出力名を決める", "入力したタイトルのフォルダを実行時に作成し、連番で保存します。")}
     <form id="naming-form" class="panel">
       <div class="form-grid">
-        <div class="field full"><label for="base-name">出力ベース名</label><input id="base-name" name="base" type="text" value="${escapeHTML(state.draft.base)}" required autocomplete="off" ${state.group ? "readonly" : ""}></div>
-        <div class="field"><label for="start-index">開始番号</label><input id="start-index" name="start_index" type="number" value="${state.draft.start_index}" min="1" required ${state.group?.index > 0 ? "readonly" : ""}></div>
+        <div class="field full"><label for="base-name">出力ベース名</label><input id="base-name" name="base" type="text" value="${escapeHTML(state.draft.base)}" required autocomplete="off"></div>
+        <div class="field"><label for="start-index">開始番号</label><input id="start-index" name="start_index" type="number" value="${state.draft.start_index}" min="1" required></div>
         <div class="field"><span class="field-label">形式</span><div class="status-chip ready">${escapeHTML(state.draft.preset?.container?.toUpperCase())}</div></div>
       </div>
       <div class="notice">出力例: ${escapeHTML(outputRoot)}</div>
@@ -920,6 +929,7 @@ async function submitNaming(form) {
       method: "PUT",
       body: { base: data.get("base"), start_index: Number(data.get("start_index")) },
     });
+    if (state.group) state.groupNamingConfirmed = true;
     state.view = "chapters";
   }, "出力名を保存中…");
   render();
@@ -1163,7 +1173,7 @@ async function addToQueue() {
     const result = await api(`/drafts/${draft.id}/queue`, {
       method: "POST", body: { overwrite_approved: overwriteApproved },
     });
-    if (activeGroup) state.group = advanceFileGroup(activeGroup, draft.start_index, result.added, draft.chapter_interval);
+    if (activeGroup) state.group = advanceFileGroup(activeGroup, draft, result.added);
     state.draft = null;
     state.queue = result.queue;
     if (state.group) {

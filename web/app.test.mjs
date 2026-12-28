@@ -110,11 +110,18 @@ test("file order uses the existing drag handle and SortableJS", () => {
 
 test("group naming is initialized before preset calculation and advances after successful queue addition", () => {
   const choosePreset = appSource.slice(appSource.indexOf("async function choosePreset"), appSource.indexOf("function renderNaming"));
-  assert.match(choosePreset, /\/naming`[\s\S]*?base: state\.group\.base[\s\S]*?\/preset`/);
+  assert.match(choosePreset, /if \(state\.group && !state\.draft\.preset\) \{[\s\S]*?\/naming`[\s\S]*?base: state\.group\.base[\s\S]*?\/preset`/);
+  assert.match(choosePreset, /confirmedNaming = state\.group && state\.groupNamingConfirmed[\s\S]*?start_index: state\.draft\.start_index/);
+  assert.match(choosePreset, /if \(confirmedNaming\) \{[\s\S]*?body: confirmedNaming[\s\S]*?else if \(state\.group\?\.nextIndex > state\.draft\.start_index\)/);
+  assert.match(appSource, /state\.draft = draft;\s*state\.groupNamingConfirmed = false/);
+  assert.match(appSource, /async function submitNaming\(form\)[\s\S]*?if \(state\.group\) state\.groupNamingConfirmed = true/);
   assert.match(choosePreset, /state\.group\?\.nextIndex > state\.draft\.start_index/);
-  assert.match(appSource, /name="base"[\s\S]*?state\.group \? "readonly"/);
-  assert.match(appSource, /name="start_index"[\s\S]*?state\.group\?\.index > 0 \? "readonly"/);
-  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?state\.group = advanceFileGroup\(activeGroup, draft\.start_index, result\.added, draft\.chapter_interval\)/);
+  assert.match(choosePreset, /base: state\.draft\.base, start_index: state\.group\.nextIndex/);
+  const naming = appSource.slice(appSource.indexOf("function renderNaming"), appSource.indexOf("async function submitNaming"));
+  assert.match(naming, /<input id="base-name"[^>]*>/);
+  assert.match(naming, /<input id="start-index"[^>]*>/);
+  assert.doesNotMatch(naming, /readonly|disabled/);
+  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?state\.group = advanceFileGroup\(activeGroup, draft, result\.added\)/);
   assert.match(appSource, /state\.view = "group-input";[\s\S]*?const directory = activeGroup\?\.parentDirectory \?\? state\.lastInputDirectory/);
   assert.match(appSource, /"キューへ追加中…"\);[\s\S]*?await analyzeFile\(state\.group\.files\[state\.group\.index\]\.Path\)/);
 });

@@ -233,10 +233,10 @@ export function defaultGroupBase(folders) {
   return !title || title === "." || title === ".." ? firstName : title;
 }
 
-export function advanceFileGroup(group, startIndex, addedCount, chapterInterval) {
+export function advanceFileGroup(group, draft, addedCount) {
   const index = group.index + 1;
   if (index >= group.files.length) return null;
-  return { ...group, index, nextIndex: startIndex + addedCount, chapterInterval };
+  return { ...group, index, base: draft.base, nextIndex: draft.start_index + addedCount, chapterInterval: draft.chapter_interval };
 }
 
 export function registeredInputDirectories(queue) {

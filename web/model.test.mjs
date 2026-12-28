@@ -66,21 +66,23 @@ test("group title uses the longest common text of the first two selected folders
   assert.equal(defaultGroupBase([{Name: "A 下/"}]), "A 下");
 });
 
-test("file groups advance exactly one file and carry the actual registered output count", () => {
+test("file groups inherit the registered base name, output number and chapter interval", () => {
   const group = { parentDirectory: "/input", base: "A", index: 0, nextIndex: null, files: [{ Path: "/input/A 上/1.mkv" }, { Path: "/input/A 上/2.mkv" }, { Path: "/input/A 下/1.mkv" }] };
-  const first = advanceFileGroup(group, 1, 3, "22:50");
+  const first = advanceFileGroup(group, { base: "B", start_index: 7, chapter_interval: "22:50" }, 3);
   assert.equal(first.files[first.index].Path, "/input/A 上/2.mkv");
-  assert.equal(first.nextIndex, 4);
+  assert.equal(first.nextIndex, 10);
   assert.equal(first.chapterInterval, "22:50");
-  assert.equal(first.base, "A");
+  assert.equal(first.base, "B");
+  assert.equal(group.base, "A");
   assert.equal(group.index, 0);
-  const second = advanceFileGroup(first, 4, 1, "23:40");
+  const second = advanceFileGroup(first, { base: "C", start_index: 1, chapter_interval: "23:40" }, 1);
   assert.equal(second.files[second.index].Path, "/input/A 下/1.mkv");
-  assert.equal(second.nextIndex, 5);
+  assert.equal(second.base, "C");
+  assert.equal(second.nextIndex, 2);
   assert.equal(second.chapterInterval, "23:40");
   assert.equal(second.parentDirectory, "/input");
-  assert.equal(advanceFileGroup(second, 5, 2, "23:40"), null);
-  assert.equal(advanceFileGroup({ ...group, files: group.files.slice(0, 1) }, 1, 1, "22:50"), null);
+  assert.equal(advanceFileGroup(second, { base: "C", start_index: 2, chapter_interval: "23:40" }, 2), null);
+  assert.equal(advanceFileGroup({ ...group, files: group.files.slice(0, 1) }, { base: "A", start_index: 1, chapter_interval: "22:50" }, 1), null);
 });
 
 test("registered directory markers follow pending and retained completed jobs", () => {
