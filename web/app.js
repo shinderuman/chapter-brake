@@ -25,7 +25,7 @@ import {
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
-} from "./model.mjs?v=groupfile2";
+} from "./model.mjs?v=chapterrow1";
 
 const main = document.querySelector("#main");
 const queueSummary = document.querySelector("#queue-summary");
@@ -930,7 +930,7 @@ function renderChapters() {
   const excluded = new Set(normalizeArray(state.draft.excluded_chapters));
   if (state.draft.exclude_final) excluded.add(state.draft.chapters.at(-1)?.number);
   main.innerHTML = `
-    ${pageHeader("STEP 04", "チャプター開始位置", "開始位置をチェックし、除外するチャプターは行または除外チェックを押してください。")}
+    ${pageHeader("STEP 04", "チャプター開始位置", "行のクリックで開始位置を切り替え、除外は除外チェックで指定してください。")}
     <form id="chapters-form">
       <div class="panel">
         <div class="form-grid">
@@ -1397,9 +1397,7 @@ function connectEvents() {
 document.addEventListener("click", async event => {
   const chapterRow = event.target.closest("#chapters-form tr[data-chapter]");
   if (chapterRow && !event.target.closest("input, label, button, a, select, textarea")) {
-    const exclusion = chapterRow.querySelector('input[name="exclude_chapter"]');
-    exclusion.checked = !exclusion.checked;
-    changeChapterExclusion(exclusion);
+    chapterRow.querySelector('input[name="chapter"]').click();
     return;
   }
   const target = event.target.closest("[data-action]");

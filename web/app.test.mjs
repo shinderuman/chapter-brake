@@ -135,9 +135,12 @@ test("chapter checkbox changes refresh output totals immediately", () => {
   assert.match(appSource, /input\[name="exclude_final"\][\s\S]*?refreshChapterOutputDurations/);
 });
 
-test("chapter row clicks toggle exclusion independently of the start selection", () => {
-  assert.match(appSource, /chapterRow && !event.target.closest/);
-  assert.match(appSource, /exclusion.checked = !exclusion.checked/);
+test("chapter row clicks toggle the start selection while exclusion requires its own checkbox", () => {
+  const rowClick = appSource.slice(appSource.indexOf("const chapterRow ="), appSource.indexOf('const target = event.target.closest("[data-action]")'));
+  assert.match(rowClick, /chapterRow && !event\.target\.closest\("input, label, button, a, select, textarea"\)/);
+  assert.match(rowClick, /chapterRow\.querySelector\('input\[name="chapter"\]'\)\.click\(\)/);
+  assert.doesNotMatch(rowClick, /exclude_chapter|changeChapterExclusion/);
+  assert.match(appSource, /if \(event\.target\.matches\('#chapters-form input\[name="exclude_chapter"\]'\)\) \{\s*changeChapterExclusion\(event\.target\)/);
   assert.match(appSource, /excluded_chapters: selectedChapterExclusions\(form\)/);
   assert.match(appSource, /classList.toggle\("excluded-chapter"/);
 });
