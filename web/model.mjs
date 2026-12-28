@@ -187,15 +187,32 @@ export function outputName(path) {
   return path.split("/").filter(Boolean).at(-1) ?? path;
 }
 
-export function moveFolderInOrder(folders, from, to) {
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= folders.length || to < 0 || to >= folders.length || from === to) return folders;
-  const reordered = [...folders];
-  const [folder] = reordered.splice(from, 1);
-  reordered.splice(to, 0, folder);
+export function moveFileInOrder(files, from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= files.length || to < 0 || to >= files.length || from === to) return files;
+  const reordered = [...files];
+  const [file] = reordered.splice(from, 1);
+  reordered.splice(to, 0, file);
   return reordered;
 }
 
+export function selectedGroupFiles(folders, selectedPaths, previousOrder = []) {
+  const remaining = new Map();
+  for (const folder of folders) {
+    for (const file of folder.files) {
+      if (selectedPaths.has(file.Path)) remaining.set(file.Path, { ...file, FolderName: folder.Name });
+    }
+  }
+  const ordered = [];
+  for (const file of previousOrder) {
+    if (!remaining.has(file.Path)) continue;
+    ordered.push(remaining.get(file.Path));
+    remaining.delete(file.Path);
+  }
+  return [...ordered, ...remaining.values()];
+}
+
 export function defaultGroupBase(folders) {
+  if (folders.length === 1) return folders[0].Name.replace(/\/$/, "");
   // 選択順の最初の2件だけから、最長の連続した共通文字列を探す。
   const first = Array.from((folders[0]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
   const second = Array.from((folders[1]?.Name ?? "").replace(/\/$/, "").normalize("NFC"));
@@ -215,13 +232,10 @@ export function defaultGroupBase(folders) {
   return title === "." || title === ".." ? "" : title;
 }
 
-export function advanceFolderGroup(group, startIndex, addedCount, chapterInterval) {
+export function advanceFileGroup(group, startIndex, addedCount, chapterInterval) {
   const index = group.index + 1;
-  if (index >= group.folders.length) return { group: null, directory: group.parentDirectory };
-  return {
-    group: { ...group, index, nextIndex: startIndex + addedCount, chapterInterval },
-    directory: group.folders[index].Path,
-  };
+  if (index >= group.files.length) return null;
+  return { ...group, index, nextIndex: startIndex + addedCount, chapterInterval };
 }
 
 export function registeredInputDirectories(queue) {

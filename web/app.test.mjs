@@ -75,7 +75,7 @@ test("completed workflow steps are direct back-navigation controls", () => {
   assert.match(appSource, /data-action="go-workflow-step" data-step="\$\{index\}"/);
   assert.match(appSource, /const enabled = index <= current && !skipped/);
   assert.match(appSource, /case "go-workflow-step": await goToWorkflowStep/);
-  assert.match(appSource, /if \(index === 0\) \{\s*state\.draft = null;\s*await openFiles/);
+  assert.match(appSource, /if \(index === 0\) \{\s*await returnToInput\(\)/);
 });
 
 test("file navigation remembers a directory's selected path and scroll position", () => {
@@ -84,22 +84,27 @@ test("file navigation remembers a directory's selected path and scroll position"
   assert.match(appSource, /anchorOffset: anchor\?\.getBoundingClientRect\(\)\.top/);
   assert.match(appSource, /function restoreFileScroll\(\)[\s\S]*?saved\.anchorOffset[\s\S]*?window\.scrollTo/);
   assert.match(appSource, /async function openFiles\(directory\) \{\s*rememberFileScroll\(directory\)/);
-  assert.match(appSource, /async function analyzeFile\(path\) \{\s*rememberFileScroll\(path\)/);
-  assert.match(appSource, /"キューへ追加中…"\);\s*render\(\);\s*restoreFileScroll\(\)/);
+  assert.match(appSource, /async function analyzeFile\(path\) \{[\s\S]*?rememberFileScroll\(path\)/);
+  assert.match(appSource, /"キューへ追加中…"\);[\s\S]*?render\(\);\s*restoreFileScroll\(\)/);
 });
 
-test("multiple folder selections open an explicit order and title setup before starting the workflow", () => {
-  assert.match(appSource, /if \(folders\.length === 1\) \{\s*await openFiles\(folders\[0\]\.Path\)/);
-  assert.match(appSource, /state\.groupSetup = \{ parentDirectory: state\.files\.directory, folders, base: defaultGroupBase\(folders\) \}/);
+test("checking even one folder opens grouped file selection before order and title setup", () => {
+  assert.match(appSource, /async function openSelectedFolders\(\)[\s\S]*?if \(state\.busy \|\| folders\.length === 0\) return/);
+  assert.match(appSource, /await Promise\.all\(folders\.map[\s\S]*?api\(`\/files\?directory=\$\{encodeURIComponent\(folder\.Path\)\}`\)[\s\S]*?filter\(entry => !entry\.IsDir\)/);
+  assert.match(appSource, /state\.view = "group-files"/);
+  assert.match(appSource, /function renderGroupFileSelection\(\)[\s\S]*?setup\.folders\.map[\s\S]*?folder\.Name[\s\S]*?folder\.files\.map[\s\S]*?name="group-file"/);
+  assert.match(appSource, /selectedGroupFiles\(setup\.folders, setup\.selectedFilePaths, setup\.files\)/);
+  assert.match(appSource, /next\.disabled = count === 0/);
   assert.match(appSource, /state\.view = "group-order"/);
-  assert.match(appSource, /id="group-order-form"[\s\S]*?id="group-base"[\s\S]*?id="group-folder-list"/);
-  assert.match(appSource, /state\.groupSetup\.folders = moveFolderInOrder\(/);
-  assert.match(appSource, /await loadFiles\(group\.folders\[0\]\.Path\)/);
-  assert.match(appSource, /state\.group = group/);
+  assert.match(appSource, /id="group-order-form"[\s\S]*?id="group-base"[\s\S]*?id="group-file-order-list"/);
+  assert.match(appSource, /setup\.files\.map\(\(file, index\)[\s\S]*?file\.Name[\s\S]*?file\.FolderName/);
+  assert.match(appSource, /state\.groupSetup\.files = moveFileInOrder\(/);
+  assert.match(appSource, /state\.group = \{ parentDirectory, files, base, index: 0, nextIndex: null, chapterInterval: null \}/);
+  assert.match(appSource, /state\.view = "group-input";\s*await analyzeFile\(files\[0\]\.Path\)/);
 });
 
-test("folder order uses the existing drag handle and SortableJS", () => {
-  assert.match(appSource, /groupSortable = new window.Sortable\(main.querySelector\("#group-folder-list"\),[\s\S]*?handle: ".drag-handle"[\s\S]*?queueMicrotask\(\(\) => reorderGroupFolders\(oldIndex, newIndex\)\)/);
+test("file order uses the existing drag handle and SortableJS", () => {
+  assert.match(appSource, /groupSortable = new window.Sortable\(main.querySelector\("#group-file-order-list"\),[\s\S]*?handle: ".drag-handle"[\s\S]*?queueMicrotask\(\(\) => reorderGroupFiles\(oldIndex, newIndex\)\)/);
   assert.doesNotMatch(appSource, /data-action="group-move"/);
 });
 
@@ -109,8 +114,9 @@ test("group naming is initialized before preset calculation and advances after s
   assert.match(choosePreset, /state\.group\?\.nextIndex > state\.draft\.start_index/);
   assert.match(appSource, /name="base"[\s\S]*?state\.group \? "readonly"/);
   assert.match(appSource, /name="start_index"[\s\S]*?state\.group\?\.index > 0 \? "readonly"/);
-  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?advanceFolderGroup\(activeGroup, draft\.start_index, result\.added, draft\.chapter_interval\)/);
-  assert.match(appSource, /state\.group = next\.group;\s*directory = next\.directory/);
+  assert.match(appSource, /const result = await api\(`\/drafts\/\$\{draft\.id\}\/queue`[\s\S]*?state\.group = advanceFileGroup\(activeGroup, draft\.start_index, result\.added, draft\.chapter_interval\)/);
+  assert.match(appSource, /state\.view = "group-input";[\s\S]*?const directory = activeGroup\?\.parentDirectory \?\? state\.lastInputDirectory/);
+  assert.match(appSource, /"キューへ追加中…"\);[\s\S]*?await analyzeFile\(state\.group\.files\[state\.group\.index\]\.Path\)/);
 });
 
 test("registered folder badges follow queue updates without replacing the file list", () => {

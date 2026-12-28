@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  advanceFolderGroup,
+  advanceFileGroup,
   apiErrorMessage,
   audioSummary,
   canDeleteJob,
@@ -15,7 +15,7 @@ import {
   fileSize,
   formatDuration,
   formatProgress,
-  moveFolderInOrder,
+  moveFileInOrder,
   normalizeArray,
   outputName,
   progressPercent,
@@ -25,18 +25,31 @@ import {
   queueProgress,
   registeredInputDirectories,
   runtimeLabel,
+  selectedGroupFiles,
   settingsPayload,
   updateCurrentETA,
   updateQueueETA,
 } from "./model.mjs";
 
-test("folder groups use the explicit order independently of folder names", () => {
-  const folders = [{ Path: "/input/A 下" }, { Path: "/input/A 上" }, { Path: "/input/別名" }];
-  const reordered = moveFolderInOrder(folders, 1, 0);
-  assert.deepEqual(reordered.map(folder => folder.Path), ["/input/A 上", "/input/A 下", "/input/別名"]);
-  assert.equal(folders[0].Path, "/input/A 下");
-  assert.equal(moveFolderInOrder(reordered, 0, -1), reordered);
-  assert.equal(moveFolderInOrder(reordered, 1, 1), reordered);
+test("file groups can interleave multiple files from the same folder", () => {
+  const files = [{ Path: "/input/A 下/1.mkv" }, { Path: "/input/A 下/2.mkv" }, { Path: "/input/A 上/1.mkv" }];
+  const reordered = moveFileInOrder(files, 2, 1);
+  assert.deepEqual(reordered.map(file => file.Path), ["/input/A 下/1.mkv", "/input/A 上/1.mkv", "/input/A 下/2.mkv"]);
+  assert.equal(files[1].Path, "/input/A 下/2.mkv");
+  assert.equal(moveFileInOrder(reordered, 0, -1), reordered);
+  assert.equal(moveFileInOrder(reordered, 1, 1), reordered);
+});
+
+test("group file selection distinguishes identical file names and retains surviving order", () => {
+  const first = { Name: "00000.mkv", Path: "/input/A/00000.mkv", Size: 1 };
+  const second = { Name: "00001.mkv", Path: "/input/A/00001.mkv", Size: 2 };
+  const third = { Name: "00000.mkv", Path: "/input/B/00000.mkv", Size: 3 };
+  const folders = [{ Name: "A/", files: [first, second] }, { Name: "B/", files: [third] }, { Name: "空/", files: [] }];
+  const chosen = new Set([first.Path, second.Path, third.Path]);
+  assert.deepEqual(selectedGroupFiles(folders, chosen), [{ ...first, FolderName: "A/" }, { ...second, FolderName: "A/" }, { ...third, FolderName: "B/" }]);
+  assert.deepEqual(selectedGroupFiles(folders, chosen, [third, first]), [{ ...third, FolderName: "B/" }, { ...first, FolderName: "A/" }, { ...second, FolderName: "A/" }]);
+  assert.deepEqual(selectedGroupFiles(folders, new Set([first.Path, second.Path]), [third, second]), [{ ...second, FolderName: "A/" }, { ...first, FolderName: "A/" }]);
+  assert.deepEqual(selectedGroupFiles(folders.slice(0, 1), chosen), [{ ...first, FolderName: "A/" }, { ...second, FolderName: "A/" }]);
 });
 
 test("group title uses the longest common text of the first two selected folders only", () => {
@@ -47,21 +60,24 @@ test("group title uses the longest common text of the first two selected folders
   assert.equal(defaultGroupBase([{Name: "がくえん 1/"}, {Name: "がくえん 2/"}]), "がくえん");
   assert.equal(defaultGroupBase([{Name: "ABC/"}, {Name: "XYZ/"}]), "");
   assert.equal(defaultGroupBase([{Name: "A/"}, {Name: "B/"}, {Name: "A/"}]), "");
+  assert.equal(defaultGroupBase([{Name: "A 下/"}]), "A 下");
 });
 
-test("folder group advances only one folder and carries the actual registered output count", () => {
-  const group = { parentDirectory: "/input", base: "A", index: 0, nextIndex: null, folders: [{ Path: "/input/A 上" }, { Path: "/input/A 下" }, { Path: "/input/別名" }] };
-  const first = advanceFolderGroup(group, 1, 3, "22:50");
-  assert.equal(first.directory, "/input/A 下");
-  assert.equal(first.group.nextIndex, 4);
-  assert.equal(first.group.chapterInterval, "22:50");
-  assert.equal(first.group.base, "A");
+test("file groups advance exactly one file and carry the actual registered output count", () => {
+  const group = { parentDirectory: "/input", base: "A", index: 0, nextIndex: null, files: [{ Path: "/input/A 上/1.mkv" }, { Path: "/input/A 上/2.mkv" }, { Path: "/input/A 下/1.mkv" }] };
+  const first = advanceFileGroup(group, 1, 3, "22:50");
+  assert.equal(first.files[first.index].Path, "/input/A 上/2.mkv");
+  assert.equal(first.nextIndex, 4);
+  assert.equal(first.chapterInterval, "22:50");
+  assert.equal(first.base, "A");
   assert.equal(group.index, 0);
-  const second = advanceFolderGroup(first.group, 4, 1, "23:40");
-  assert.equal(second.directory, "/input/別名");
-  assert.equal(second.group.nextIndex, 5);
-  assert.equal(second.group.chapterInterval, "23:40");
-  assert.deepEqual(advanceFolderGroup(second.group, 5, 2, "23:40"), { group: null, directory: "/input" });
+  const second = advanceFileGroup(first, 4, 1, "23:40");
+  assert.equal(second.files[second.index].Path, "/input/A 下/1.mkv");
+  assert.equal(second.nextIndex, 5);
+  assert.equal(second.chapterInterval, "23:40");
+  assert.equal(second.parentDirectory, "/input");
+  assert.equal(advanceFileGroup(second, 5, 2, "23:40"), null);
+  assert.equal(advanceFileGroup({ ...group, files: group.files.slice(0, 1) }, 1, 1, "22:50"), null);
 });
 
 test("registered directory markers follow pending and retained completed jobs", () => {
