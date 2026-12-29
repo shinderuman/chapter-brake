@@ -17,8 +17,11 @@ test("updated static assets use the same cache version", () => {
   assert.ok(appSource.includes(`from "./model.mjs?v=${version}"`));
 });
 
-test("queue counts and clear action share the header above the two progress meters", () => {
-  assert.match(indexSource, /class="rail-header"[\s\S]*?id="queue-count"[\s\S]*?id="completed-count"[\s\S]*?id="clear-completed"[\s\S]*?class="rail-meters"/);
+test("queue counts and selection controls share a toolbar in the fixed progress header", () => {
+  assert.match(indexSource, /class="rail-header"[\s\S]*?id="queue-controls"[\s\S]*?class="rail-meters"/);
+  assert.match(indexSource, /class="rail-control-row"[\s\S]*?id="queue-count"[\s\S]*?id="completed-count"[\s\S]*?id="queue-selected-count"[\s\S]*?id="queue-select-all"[\s\S]*?id="queue-clear-selection"[\s\S]*?class="queue-clear-actions"[\s\S]*?id="delete-selected-jobs"[\s\S]*?id="clear-completed"/);
+  assert.match(appSource, /const queueControl = runtime\?\.running \? currentControls\(runtime, true\)/);
+  assert.match(appSource, /queueControls\.innerHTML = status \+ queueControl/);
   assert.match(indexSource, /<section class="rail-meter" aria-label="単体">[\s\S]*?id="current-progress"[\s\S]*?id="current-progress-bar"[\s\S]*?id="current-eta"/);
   assert.match(indexSource, /<section class="rail-meter" aria-label="全体"[\s\S]*?id="queue-progress"[\s\S]*?id="queue-progress-bar"[\s\S]*?id="queue-eta"/);
   assert.match(styleSource, /\.rail-meters\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
@@ -28,7 +31,7 @@ test("queue counts and clear action share the header above the two progress mete
 });
 
 test("the queue overview stays visible when the queue rail scrolls", () => {
-  assert.match(indexSource, /<aside class="queue-rail"[^>]*>\s*<div class="rail-overview">\s*<div class="rail-header">[\s\S]*?class="rail-meters"[\s\S]*?id="encoding-speed-monitor"[\s\S]*?<\/section>\s*<\/div>\s*<div class="rail-control-row">/);
+  assert.match(indexSource, /<aside class="queue-rail"[^>]*>\s*<div class="rail-overview">\s*<div class="rail-header">[\s\S]*?class="rail-meters"[\s\S]*?id="encoding-speed-monitor"[\s\S]*?<\/section>\s*<div class="rail-control-row"[^>]*>[\s\S]*?<\/div>\s*<\/div>\s*<\/div>\s*<div id="queue-completed"/);
   assert.match(styleSource, /\.queue-rail\s*\{[^}]*overflow:\s*auto/);
   assert.match(styleSource, /\.rail-overview\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*background:\s*var\(--panel\)/);
 });
@@ -56,7 +59,7 @@ test("the two progress bars and percentages update with the queue header", () =>
   assert.match(appSource, /unit.hidden = fraction == null/);
   assert.match(appSource, /bar.setAttribute\("aria-valuetext", text\)/);
   assert.match(appSource, /function renderQueueState\(\) \{\s*renderHeader\(\)/);
-  const rowSource = appSource.slice(appSource.indexOf("function renderQueueRow"), appSource.indexOf("function updateQueueDeletionSelection"));
+  const rowSource = appSource.slice(appSource.indexOf("function renderQueueRow"), appSource.indexOf("function updateQueueSelection"));
   assert.doesNotMatch(rowSource, /<progress/);
 });
 
@@ -180,12 +183,13 @@ test("continuous queue and log updates preserve interactive dialog nodes", () =>
   assert.match(appSource, /logView\.textContent = logText/);
 });
 
-test("waiting queue jobs use a single compact row with detail and direct controls", () => {
-  assert.match(appSource, /class="queue-mini-status"[\s\S]*?class="queue-mini-detail"[\s\S]*?class="queue-mini-duration"[\s\S]*?class="queue-mini-actions"/);
+test("queue rows use a large selection target and separate compact detail and drag controls", () => {
+  assert.match(appSource, /class="queue-mini-status"[\s\S]*?class="queue-mini-duration"[\s\S]*?class="queue-mini-main queue-mini-select"[\s\S]*?class="queue-mini-actions"[\s\S]*?class="drag-handle"[\s\S]*?class="queue-mini-detail"/);
+  assert.match(appSource, /class="queue-mini-detail"[^>]*data-action="show-job"[^>]*>ⓘ/);
   assert.match(styleSource, /\.workspace\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(/);
-  assert.match(styleSource, /\.queue-mini\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:/);
-  assert.match(styleSource, /\.queue-mini-detail\s*\{[^}]*display:\s*flex;/);
-  assert.match(styleSource, /\.queue-mini\.current \.queue-mini-actions\s*\{\s*grid-column:\s*1 \/ -1;/);
+  assert.match(styleSource, /\.queue-mini\s*\{[^}]*display:\s*flex;[^}]*min-height:\s*33px/);
+  assert.match(styleSource, /\.queue-mini-main\s*\{[^}]*display:\s*grid;[^}]*flex:\s*1/);
+  assert.match(styleSource, /\.queue-mini\[data-selected="true"\]\s*\{[^}]*background:/);
 });
 
 test("completed jobs are shown separately from the sortable queue and cleared in bulk", () => {
@@ -195,22 +199,27 @@ test("completed jobs are shown separately from the sortable queue and cleared in
   assert.match(appSource, /new window\.Sortable\(queueSummary,/);
   assert.match(appSource, /clearCompleted\.disabled = completed\.length === 0/);
   assert.match(appSource, /completed \? "完了" : queueJobState/);
-  assert.match(appSource, /completed \? "" : `<div class="queue-mini-actions">/);
+  assert.match(appSource, /const selectable = !completed && !current/);
   assert.match(appSource, /case "clear-completed": await queueAction\("\/queue\/completed\/all", \{ method: "DELETE" \}\)/);
   assert.match(appSource, /const completedJob = normalizeArray\(state\.queue\.completed\)\.find/);
 });
 
-test("waiting jobs can be checked and deleted in one confirmed bulk API request", () => {
-  assert.match(indexSource, /id="queue-select-all"[^>]*type="checkbox"/);
+test("waiting jobs can be selected by their rows, cleared, and deleted in one confirmed bulk API request", () => {
+  assert.match(indexSource, /id="queue-select-all"[^>]*type="button"[^>]*data-action="select-all-queue"/);
+  assert.match(indexSource, /id="queue-clear-selection"[^>]*type="button"[^>]*data-action="clear-queue-selection"/);
   assert.match(indexSource, /id="delete-selected-jobs"[^>]*data-action="delete-selected-jobs"[^>]*disabled/);
   assert.match(appSource, /selectedQueueJobIDs: new Set\(\)/);
-  assert.match(appSource, /current \? "" : `<input[^>]*name="queue-delete-selection"/);
+  assert.match(appSource, /selectable \? `<button[^>]*data-action="toggle-queue-selection"[^>]*aria-pressed="\$\{selected\}"/);
+  assert.match(appSource, /case "toggle-queue-selection":[\s\S]*?state\.selectedQueueJobIDs\.delete\(id\)[\s\S]*?state\.selectedQueueJobIDs\.add\(id\)/);
+  assert.match(appSource, /case "clear-queue-selection":\s*state\.selectedQueueJobIDs\.clear\(\)/);
+  assert.match(appSource, /queueSelectedCount\.textContent = String\(count\)/);
   assert.match(appSource, /deletableQueueJobIDs\(state\.queue\?\.jobs, state\.runtime\)/);
-  assert.match(appSource, /queueSelectAll\.indeterminate = count > 0 && count < eligible\.length/);
+  assert.match(appSource, /queueSelectAll\.disabled = eligible\.length === 0 \|\| count === eligible\.length/);
+  assert.match(appSource, /button\.setAttribute\("aria-pressed", String\(selected\)\)/);
   assert.match(appSource, /async function deleteSelectedJobs\(\)[\s\S]*?askConfirmation\([\s\S]*?queueAction\("\/queue\/jobs\/bulk", \{ method: "DELETE", body: \{ ids \} \}\)/);
 });
 
-test("dragging a checked job moves the selected jobs with a single request", () => {
+test("dragging a selected job moves the selected jobs with a single request", () => {
   assert.match(appSource, /onStart: event => \{[\s\S]*?state\.selectedQueueJobIDs\.has\(id\)[\s\S]*?job\.id/);
   assert.match(appSource, /queueBulkMoveRequest\(jobIDs, id, draggedIDs\)/);
   assert.match(appSource, /queueAction\("\/queue\/jobs\/bulk\/move", \{ method: "POST", body: bulk \}\)/);

@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <title>ChapterBrake</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=previewnames1">
+  <link rel="stylesheet" href="./styles.css?v=queueselection1">
   <script src="./vendor/sortable.min.js"></script>
-  <script type="module" src="./app.js?v=previewnames1"></script>
+  <script type="module" src="./app.js?v=queueselection1"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -36,11 +36,7 @@
         <div class="rail-overview">
           <div class="rail-header">
             <h2>実行キュー</h2>
-            <div class="rail-counts">
-              <span>残り <strong id="queue-count">0</strong></span>
-              <span>完了 <strong id="completed-count">0</strong></span>
-              <button id="clear-completed" class="button tiny secondary" type="button" data-action="clear-completed" disabled>完了をクリア</button>
-            </div>
+            <div id="queue-controls" class="rail-controls"></div>
           </div>
           <div class="rail-meters">
             <section class="rail-meter" aria-label="単体">
@@ -63,13 +59,21 @@
             <canvas id="speed-history" class="speed-history" role="img" aria-label="直近5分間の30秒平均FPSの推移。点線はジョブ平均FPS"></canvas>
             <div class="speed-history-axis"><span>5分前</span><span>現在</span></div>
           </section>
-        </div>
-        <div class="rail-control-row">
-          <div id="queue-bulk-controls" class="queue-bulk-controls" hidden>
-            <label><input id="queue-select-all" type="checkbox">待機を全選択</label>
-            <button id="delete-selected-jobs" class="button danger tiny" type="button" data-action="delete-selected-jobs" disabled>選択したジョブを削除</button>
+          <div class="rail-control-row" aria-label="キュー操作">
+            <div class="rail-counts">
+              <span>残り <strong id="queue-count">0</strong></span>
+              <span>完了 <strong id="completed-count">0</strong></span>
+            </div>
+            <div class="queue-bulk-controls">
+              <span class="queue-selection-count" aria-live="polite"><strong id="queue-selected-count">0</strong>件選択</span>
+              <button id="queue-select-all" class="button tiny secondary" type="button" data-action="select-all-queue" disabled>全選択</button>
+              <button id="queue-clear-selection" class="button tiny secondary" type="button" data-action="clear-queue-selection" disabled>選択解除</button>
+            </div>
+            <div class="queue-clear-actions">
+              <button id="delete-selected-jobs" class="button danger tiny" type="button" data-action="delete-selected-jobs" disabled>選択を削除</button>
+              <button id="clear-completed" class="button tiny secondary" type="button" data-action="clear-completed" disabled>完了をクリア</button>
+            </div>
           </div>
-          <div id="queue-controls" class="rail-controls"></div>
         </div>
         <div id="queue-completed" class="queue-summary queue-completed"></div>
         <div id="queue-summary" class="queue-summary"></div>
